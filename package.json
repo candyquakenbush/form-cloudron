@@ -1,8 +1,13 @@
 {
-  "name":"form-cloudron",
-  "version":"0.1.0",
-  "private":true,
-  "license":"AGPL-3.0-only",
-  "engines":{"node":">=24"},
-  "scripts":{"test":"node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs","start":"node boot.mjs"}
+  "name": "form-cloudron",
+  "version": "0.2.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs && node providers-test.mjs",
+    "start": "node boot.mjs"
+  }
 }

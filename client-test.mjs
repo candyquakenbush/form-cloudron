@@ -87,3 +87,19 @@ assert.equal(cloud.data.chat.at(-1).text, "Mac edit");
 console.log(
   "Blank shell, transfer in both directions and conflicting changes passed",
 );
+a(`
+services=[{id:'anthropic',name:'Claude',model:'test',images:true},{id:'gemini',name:'Gemini',model:'example',images:true}]
+assert(coachSettings().includes("Gemini"))
+$('aiChoice').value='anthropic'
+$('photo').removeAttribute=()=>{}
+globalThis.confirm=()=>false
+chooseAI();assert(!online)
+globalThis.confirm=()=>true
+chooseAI();assert(online);assert.equal(selectedAI().id,'anthropic')
+$('aiChoice').value='gemini'
+chooseAI();assert.equal(selectedAI().id,'gemini')
+chooseAI(true);assert(!online);assert(!db.ai)
+`);
+console.log(
+  "Provider selection, declined consent, switching and local mode passed",
+);

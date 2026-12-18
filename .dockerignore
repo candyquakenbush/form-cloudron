@@ -27,3 +27,6 @@ public/*
 !public/icon.svg
 !public/sw.js
 !public/app.webmanifest
+
+!providers.mjs
+!providers-test.mjs

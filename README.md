@@ -11,7 +11,7 @@ Use Cloudron 10 or later with the Cloudron CLI and a Docker registry accessible 
 ```sh
 cloudron login my.example.org
 docker login registry.example.org
-IMAGE=registry.example.org/apps/form:0.1.0
+IMAGE=registry.example.org/apps/form:0.2.0
 docker build -t "$IMAGE" .
 docker push "$IMAGE"
 cloudron install --image "$IMAGE" --location form.example.org
@@ -46,8 +46,35 @@ Leave all three blank for local storage. Changing storage does not migrate data.
 ### Optional services
 
 - `HEVY_API_KEY` enables on-demand import of ten recent workouts.
-- `OPENAI_API_KEY` enables paid coaching. Turn it on explicitly in Settings. Coaching requests send the message, any attached image and selected fitness records, notes and recent conversation to OpenAI. The hourly request limit is not a spending cap.
 - Use **Add WOD** to paste a programme. There is no automatic gym login.
+
+## AI providers
+
+In Cloudron File Manager edit `/app/data/config.json` and restart Form. Keep existing settings, especially FORM_ACCESS and FORM_KEY. Add only the new fields you use. Leave OPENAI_API_KEY as an empty string if using another service exclusively. Existing OpenAI installations work without changes.
+
+| Service | Server settings | Model if omitted |
+| --- | --- | --- |
+| OpenAI Responses | OPENAI_API_KEY, OPENAI_MODEL | gpt-5.4-mini |
+| Anthropic Claude | ANTHROPIC_API_KEY, ANTHROPIC_MODEL | claude-haiku-5-5 |
+| Google Gemini | GEMINI_API_KEY, GEMINI_MODEL | gemini-3.8-flash |
+| OpenRouter | OPENROUTER_API_KEY, OPENROUTER_MODEL | Required, use a provider/model ID |
+| Other Chat Completions API | COMPATIBLE_URL, COMPATIBLE_API_KEY, COMPATIBLE_MODEL | Required |
+
+For example, add the following fields inside the existing JSON object to offer Claude and Gemini. Replace the placeholders privately. Keys are server secrets. Never commit this file or paste keys into the chat.
+
+```json
+{
+  "ANTHROPIC_API_KEY": "<your Anthropic key>",
+  "GEMINI_API_KEY": "<your Gemini key>"
+}
+```
+
+Choose **Connect** and then **Settings → AI coaching**. Select a service, review the model and confirm. Only configured providers appear. The selection lasts until you turn it off, disconnect or reload. Switching clears any pending photo. Local logging works without an AI service.
+
+- Use a model with image support for meals and screenshots. OpenRouter and custom endpoints default to text only. Set `OPENROUTER_IMAGES` or `COMPATIBLE_IMAGES` to true for a vision model.
+- For a compatible service, use the full HTTPS endpoint, for example `https://ai.example.org/v1/chat/completions`. It must support bearer authentication, system messages, max_tokens and JSON replies. Use a dedicated key for that host. Redirects are blocked.
+- Each request shares the message, any attached photo, selected records, recent conversation and active memory with the selected provider. This can include information from previous providers. OpenRouter may forward data to other model hosts. Review the service’s data policy and billing first.
+- Form never retries with another provider. Errors leave entries unsaved. The server allows 30 coaching requests per hour across providers. This is not a spending cap. Tests use simulated services. Check account access and chosen model availability before using real records.
 
 ## Development
 

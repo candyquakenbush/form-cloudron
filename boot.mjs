@@ -4,6 +4,20 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const env = process.env,
   dir = env.FORM_DATA_DIR || "/app/data";
+const optional = [
+  "OPENAI_MODEL",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_MODEL",
+  "GEMINI_API_KEY",
+  "GEMINI_MODEL",
+  "OPENROUTER_API_KEY",
+  "OPENROUTER_MODEL",
+  "OPENROUTER_IMAGES",
+  "COMPATIBLE_URL",
+  "COMPATIBLE_API_KEY",
+  "COMPATIBLE_MODEL",
+  "COMPATIBLE_IMAGES",
+];
 const path = join(dir, "config.json");
 const random = () => randomBytes(32).toString("hex");
 try {
@@ -17,6 +31,7 @@ try {
         SHARE_TOKEN: "",
         SHARE_PASSWORD: "",
         OPENAI_API_KEY: "",
+        ...Object.fromEntries(optional.map((k) => [k, ""])),
         HEVY_API_KEY: "",
       },
       null,
@@ -28,6 +43,15 @@ try {
   if (err.code !== "EEXIST") throw err;
 }
 const config = JSON.parse(readFileSync(path, "utf8"));
+for (const name of optional) {
+  const value = config[name] ?? "";
+  if (
+    typeof value !== "string" &&
+    !(name.endsWith("_IMAGES") && typeof value === "boolean")
+  )
+    throw Error("Invalid setting " + name);
+  env[name] = String(value).trim();
+}
 for (const name of [
   "FORM_ACCESS",
   "FORM_KEY",

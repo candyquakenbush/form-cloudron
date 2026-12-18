@@ -1240,6 +1240,12 @@
         display: none;
       }
     }
+    #mode {
+      max-width: 42%;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
   </style>
   <body>
     <div id="notice" hidden></div>
@@ -2050,7 +2056,11 @@
               );
             })
             .join("");
-        $("mode").textContent = online ? "Paid API" : "Local mode";
+        $("mode").textContent = online
+          ? selectedAI()?.name || "AI"
+          : services.length
+            ? "Choose AI"
+            : "Local mode";
         $("chips").innerHTML = [
           "Log food",
           "Solo gym",
@@ -2788,30 +2798,76 @@
         );
       }
       db.ai = false;
-      let apiReady = false,
+      let services = [],
         provider = "",
         model = "";
+      function selectedAI() {
+        return services.find((p) => p.id === provider && p.model === model);
+      }
       function coachSettings() {
-        const action = apiReady
-          ? btn(online ? "Turn AI off" : "Use paid API", "toggleAI()")
-          : "Connect to a server with an API key to use AI.";
+        const current = selectedAI();
+        const title = "<h3>AI coaching</h3>";
+        if (!services.length)
+          return (
+            title +
+            "<p class=sub>Local mode. Connect to Form and ask the server administrator to configure an AI provider.</p>"
+          );
+        const picker =
+          '<label>Provider and model<select id="aiChoice" onchange="describeChoice()">' +
+          services
+            .map(
+              (p) =>
+                '<option value="' +
+                esc(p.id) +
+                '" ' +
+                (p.id === provider ? "selected" : "") +
+                ">" +
+                esc(p.name + " · " + p.model) +
+                "</option>",
+            )
+            .join("") +
+          "</select></label>";
         return (
-          "<h3>Coaching</h3><p class=sub>When AI is on, your message, any attached photo, saved preferences and recent records go to OpenAI. API use is billed separately.</p>" +
-          action
+          title +
+          picker +
+          '<small id="aiHelp"></small><p class=sub>The selected service receives your message, attached photos, saved preferences, recent chat and fitness records. Charges and data policies vary by service. Form never switches providers automatically.</p><div class=row><button id="aiApply" class=primary onclick="chooseAI()">Use provider</button>' +
+          (current ? btn("Turn AI off", "chooseAI(true)") : "") +
+          "</div>"
         );
       }
-      function toggleAI() {
+      function describeChoice() {
+        const p = services.find((x) => x.id === $("aiChoice")?.value);
+        if (!p) return;
+        $("aiHelp").textContent =
+          (p.images ? "Text and photos" : "Text only") +
+          (p.id === "openrouter"
+            ? " · OpenRouter may forward requests to other model hosts."
+            : "");
+        $("aiApply").textContent =
+          p === selectedAI() ? "In use" : "Use " + p.name;
+        $("aiApply").disabled = p === selectedAI() || $("send").disabled;
+      }
+      function chooseAI(off = false) {
+        const p = off
+          ? null
+          : services.find((x) => x.id === $("aiChoice").value);
         if (
-          !online &&
-          (!apiReady ||
+          !off &&
+          (!p ||
+            $("send").disabled ||
             !confirm(
-              "Use the separately billed OpenAI API for this browser session?",
+              "Use " +
+                p.name +
+                " (" +
+                p.model +
+                ") for this session? This sends recent conversation and fitness records to the selected service. API charges may apply.",
             ))
         )
           return;
-        online = !online;
-        db.ai = online;
-        provider = online ? "api" : "";
+        clearPic();
+        online = db.ai = !!p;
+        provider = p?.id || "";
+        model = p?.model || "";
         draw();
         closeBox();
       }
@@ -2847,6 +2903,7 @@
               .join("") +
             "<button class=primary>Save targets</button></form>",
         );
+        describeChoice();
       }
       function backup() {
         let payload;
@@ -3125,10 +3182,16 @@
       $("image").onchange = async (e) => {
         let f = e.target.files[0];
         if (!f) return;
+        if (online && !selectedAI()?.images) {
+          clearPic();
+          return say(
+            "This model is set to text only. Choose a photo-capable provider in Settings.",
+          );
+        }
         if (!online || !db.ai) {
           clearPic();
           return say(
-            "Photo analysis is off. No image was uploaded. Enter the figures in Log food or WurQ, or enable the paid API in Settings.",
+            "Photo analysis is off. No image was uploaded. Enter the figures in Log food or WurQ, or choose a provider in Settings.",
           );
         }
         try {
@@ -3341,7 +3404,7 @@
         } catch (e) {
           say(
             ({
-              401: "Check your OpenAI key.",
+              401: "Check your session and provider key.",
               403: "Access refused. Check your API permissions.",
               429: "Request limit reached. Check usage or wait before retrying.",
             }[e.message] ||
@@ -3427,7 +3490,8 @@
           await callCloud("/logout", "POST", {});
           session = false;
           provider = "";
-          apiReady = online = sync = db.ai = false;
+          services = [];
+          online = sync = db.ai = false;
           syncLabel("Connect");
           draw();
           closeBox();
@@ -3531,7 +3595,8 @@
           if (e.status === 409) conflict = true;
           if (e.status === 401) {
             session = false;
-            apiReady = sync = db.ai = online = false;
+            services = [];
+            sync = db.ai = online = false;
             provider = "";
             draw();
           }
@@ -3550,7 +3615,14 @@
         try {
           const a = await callCloud("/capabilities");
           session = true;
-          apiReady = !!a.coach;
+          const before = selectedAI();
+          services = Array.isArray(a.providers) ? a.providers : [];
+          if (online && (!selectedAI() || selectedAI().name !== before?.name)) {
+            provider = model = "";
+            online = db.ai = false;
+            clearPic();
+            warn("AI settings changed. Choose a provider again.");
+          }
           sync = !!a.hevy;
           draw();
           await syncNow();
