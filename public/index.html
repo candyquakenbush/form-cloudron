@@ -1,0 +1,3576 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  /><link rel="manifest" href="/app.webmanifest" /><link
+    rel="icon"
+    href="/icon.svg"
+  /><meta name="theme-color" content="#fbf6eb" /><meta
+    name="robots"
+    content="noindex"
+  /><meta name="apple-mobile-web-app-capable" content="yes" /><link
+    rel="apple-touch-icon"
+    href="/logo.png"
+  /><title>Form · Today</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f6f5;
+      color: #172f2e;
+      font:
+        16px/1.46 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+      --ink: #103f39;
+      --green: #007767;
+      --line: #dce5e1;
+      --grey: #536a65;
+      --lime: #d2f690;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      border: none;
+      background: none;
+      padding: 9px 12px;
+      font-weight: 550;
+      border-radius: 12px;
+      transition: background 0.15s;
+    }
+    button:hover {
+      background: #daf0e7;
+    }
+    button:disabled {
+      opacity: 0.45;
+    }
+    svg {
+      width: 22px;
+      height: 22px;
+      vertical-align: middle;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      fill: none;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      flex: none;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      background: white;
+    }
+    header > div,
+    main,
+    .dock {
+      width: min(100% - 40px, 960px);
+      margin: auto;
+    }
+    header > div,
+    .flex,
+    .spread,
+    .chip,
+    .pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    header > div {
+      height: 72px;
+    }
+    .brand {
+      font-size: 30px;
+      font-weight: 720;
+      letter-spacing: -1.8px;
+    }
+    .brand svg {
+      width: 37px;
+      height: 35px;
+      color: var(--green);
+      stroke-width: 4;
+    }
+    header button {
+      font-size: 15px;
+    }
+    .push {
+      margin-left: auto;
+    }
+    main {
+      padding: 30px 0 190px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2,
+    h3 {
+      letter-spacing: -0.045em;
+      line-height: 1.14;
+    }
+    h1 {
+      font-size: 36px;
+    }
+    h2 {
+      font-size: 27px;
+    }
+    h3 {
+      font-size: 20px;
+    }
+    small,
+    .sub {
+      color: var(--grey);
+      font-size: 14px;
+    }
+    small {
+      display: block;
+    }
+    p {
+      margin: 10px 0;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      margin-top: 12px;
+      font-weight: 550;
+    }
+    .cap {
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .week {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin: 20px 0;
+    }
+    .day {
+      background: white;
+      border: 1px solid var(--line);
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .day small {
+      font-weight: 450;
+    }
+    .day.on,
+    .primary,
+    .primary:hover {
+      background: var(--ink);
+      color: white;
+    }
+    .day.on small {
+      color: #e1f1ea;
+    }
+    .day i {
+      background: #d8dfdd;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .day i.planned {
+      background: #4cab96;
+    }
+    .day.on i {
+      background: var(--lime);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.32fr 1fr;
+      gap: 18px;
+    }
+    .panel,
+    .hero {
+      border-radius: 22px;
+      padding: 24px;
+      border: 1px solid var(--line);
+      background: white;
+    }
+    .hero {
+      background: linear-gradient(119deg, #103932, #07594f);
+      color: white;
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      display: flex;
+      flex-direction: column;
+      border: 0;
+    }
+    .hero .cap {
+      color: var(--lime);
+    }
+    .hero h2 {
+      font-size: 32px;
+      max-width: 84%;
+      margin-top: 20px;
+    }
+    .hero p {
+      max-width: 85%;
+      color: #e3f0ed;
+      margin: 12px 0 22px;
+    }
+    .hero .flex {
+      margin-top: auto;
+    }
+    .hero button {
+      color: white;
+      background: #ffffff19;
+    }
+    .hero button:first-child {
+      background: var(--lime);
+      color: #143631;
+    }
+    .art {
+      position: absolute;
+      inset: auto -42px -24px auto;
+      width: 62%;
+      height: auto;
+      z-index: -1;
+      color: #b1f2ae;
+      opacity: 0.35;
+      stroke-width: 0.9;
+    }
+    .pill,
+    .chip,
+    .soft {
+      font-size: 14px;
+      border: 1px solid var(--line);
+      background: white;
+      border-radius: 24px;
+      padding: 8px 13px;
+    }
+    .pill {
+      background: #e1f3ec;
+      color: #115949;
+      border: 0;
+    }
+    .metric {
+      display: grid;
+      grid-template-columns: 56px 1fr auto;
+      align-items: center;
+      text-align: left;
+      gap: 14px;
+      width: 100%;
+      padding: 15px 0;
+    }
+    .metric svg {
+      width: 56px;
+      height: 56px;
+    }
+    .metric strong {
+      font-size: 25px;
+      line-height: 1;
+      letter-spacing: -1px;
+    }
+    .metric + .metric,
+    .item {
+      border-top: 1px solid var(--line);
+    }
+    .metric b {
+      font-size: 15px;
+    }
+    .metric:last-child {
+      padding-bottom: 0;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .item {
+      padding: 14px 0;
+      overflow-wrap: anywhere;
+    }
+    .item:first-child {
+      border: 0;
+    }
+    .feed {
+      max-width: 760px;
+      margin: 28px auto 0;
+    }
+    .bubble {
+      padding: 14px 18px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: white;
+      border: 1px solid var(--line);
+      margin: 10px 0;
+      border-radius: 4px 18px 18px 18px;
+      width: fit-content;
+      max-width: 95%;
+    }
+    .mine {
+      margin-left: auto;
+      background: #dcece7;
+      border: none;
+      border-radius: 18px 4px 18px 18px;
+    }
+    .dock {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      width: min(100%, 800px);
+      background: linear-gradient(transparent, #f4f6f5 25%);
+      padding: 24px 16px max(18px, env(safe-area-inset-bottom));
+      z-index: 5;
+    }
+    .quick {
+      display: flex;
+      gap: 7px;
+      overflow: auto;
+      scrollbar-width: none;
+      white-space: nowrap;
+      padding-bottom: 10px;
+    }
+    .chip {
+      flex: none;
+    }
+    .chip svg {
+      width: 17px;
+      height: 17px;
+    }
+    .composer {
+      padding: 9px;
+      background: white;
+      box-shadow: 0 4px 24px #0f34221a;
+      border: 1px solid #cbdbd5;
+      border-radius: 23px;
+    }
+    .composer textarea {
+      flex: 1;
+      min-width: 0;
+      resize: none;
+      max-height: 105px;
+      border: none;
+      padding: 9px 0;
+      outline: none;
+      margin: 0;
+    }
+    .composer:focus-within {
+      border-color: var(--green);
+    }
+    .composer button {
+      padding: 10px;
+      border-radius: 15px;
+    }
+    .composer .primary {
+      background: var(--green);
+    }
+    dialog {
+      width: min(94vw, 540px);
+      max-height: 88dvh;
+      border: none;
+      color: inherit;
+      border-radius: 23px;
+      padding: 24px;
+    }
+    dialog::backdrop {
+      background: #081f1c75;
+      backdrop-filter: blur(3px);
+    }
+    dialog h2 {
+      margin-bottom: 18px;
+      padding-right: 32px;
+    }
+    dialog h3 {
+      margin: 18px 0 9px;
+    }
+    #close {
+      float: right;
+      padding: 5px;
+    }
+    input,
+    textarea,
+    select {
+      width: 100%;
+      border: 1px solid #cddbd6;
+      padding: 10px;
+      border-radius: 10px;
+      margin: 4px 0 9px;
+      font-size: 16px;
+      background: white;
+    }
+    select {
+      appearance: none;
+      background: white
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M4 8l6 6 6-6' stroke='%23103f39' fill='none'/%3E%3C/svg%3E")
+        no-repeat right 12px center;
+      padding-right: 38px;
+    }
+    dialog .flex > * {
+      min-width: 0;
+      flex: 1;
+    }
+    .danger {
+      color: #973c30;
+    }
+    .muted {
+      color: var(--grey);
+    }
+    .selected {
+      background: #d5eee5;
+    }
+    .bar {
+      height: 6px;
+      border-radius: 6px;
+      background: #dfebe6;
+      margin: 8px 0;
+    }
+    .bar div {
+      height: 100%;
+      background: var(--green);
+      border-radius: 6px;
+    }
+    details {
+      margin: 12px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    #photo {
+      max-width: 95px;
+      max-height: 84px;
+      border-radius: 12px;
+    }
+    #notice {
+      background: #ffe5c0;
+      padding: 12px;
+      text-align: center;
+    }
+    a {
+      color: #006b5b;
+    }
+    .tiny {
+      font-size: 13px;
+    }
+    @media (max-width: 720px) {
+      header > div,
+      main {
+        width: calc(100% - 30px);
+      }
+      header > div {
+        height: 56px;
+        gap: 4px;
+      }
+      .brand {
+        font-size: 25px;
+      }
+      .brand svg {
+        width: 30px;
+      }
+      .wide {
+        display: none;
+      }
+      main {
+        padding-top: 18px;
+      }
+      h1 {
+        font-size: 29px;
+      }
+      .week {
+        gap: 3px;
+        margin: 14px 0;
+      }
+      .day {
+        font-size: 16px;
+        flex-direction: column;
+        gap: 2px;
+        padding: 5px 0;
+        border-radius: 11px;
+      }
+      .day small {
+        font-size: 12px;
+      }
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .panel,
+      .hero {
+        padding: 17px;
+        border-radius: 18px;
+      }
+      .hero h2 {
+        font-size: 26px;
+        margin-top: 12px;
+        max-width: 100%;
+      }
+      .hero p {
+        margin: 8px 0 15px;
+        max-width: 94%;
+        font-size: 15px;
+      }
+      .hero button {
+        font-size: 14px;
+      }
+      .metric {
+        grid-template-columns: 42px 1fr auto;
+        padding: 11px 0;
+        gap: 10px;
+      }
+      .metric svg {
+        width: 42px;
+        height: 42px;
+      }
+      .metric strong {
+        font-size: 21px;
+      }
+      .dock {
+        padding-inline: 10px;
+      }
+      .feed {
+        margin-top: 18px;
+      }
+      .pill {
+        font-size: 13px;
+      }
+      .composer {
+        gap: 5px;
+      }
+      header button {
+        padding: 8px;
+      }
+      .chip {
+        font-size: 14px;
+      }
+    }
+    body {
+      --ink: #29223a;
+      --green: #654496;
+      --line: #dfd6cf;
+      --grey: #625a6d;
+      --lime: #ffcf69;
+      color: var(--ink);
+      background: #fbf6eb;
+      background-image: radial-gradient(#83522f11 0.8px, transparent 1px);
+      background-size: 6px 6px;
+      font-family: "Avenir Next", system-ui, sans-serif;
+    }
+    header {
+      background: #fffaf0;
+      border-color: #d3c7b9;
+    }
+    .brand,
+    h1,
+    h2,
+    h3 {
+      font-family: Georgia, serif;
+      font-weight: 700;
+      letter-spacing: -0.045em;
+    }
+    .brand {
+      font-size: 35px;
+      font-style: italic;
+      gap: 6px;
+    }
+    .brand svg {
+      width: 41px;
+      height: 41px;
+      stroke: none;
+    }
+    h1 {
+      font-size: 43px;
+    }
+    h3 {
+      font-size: 24px;
+    }
+    #head:after {
+      content: "✦";
+      display: inline-block;
+      vertical-align: top;
+      font: 22px Georgia;
+      color: #d85237;
+      transform: rotate(12deg);
+      margin-left: 9px;
+    }
+    button:hover,
+    .selected {
+      background: #f1e8ff;
+    }
+    button:focus-visible {
+      outline: 3px solid #a35c26;
+      outline-offset: 2px;
+    }
+    .day,
+    .panel,
+    .soft,
+    .bubble,
+    .chip,
+    dialog,
+    .composer {
+      background: #fffdf7;
+    }
+    .day {
+      border-radius: 16px;
+      gap: 8px;
+    }
+    .day.on,
+    .day.on:hover {
+      background: #ffcd67;
+      color: var(--ink);
+      border-color: var(--ink);
+      box-shadow: 0 3px var(--ink);
+      transform: rotate(-2deg);
+    }
+    .day.on small {
+      color: var(--ink);
+    }
+    .day i {
+      background: #ded7d2;
+    }
+    .day i.planned,
+    .day.on i {
+      background: #d84b34;
+    }
+    .hero,
+    .panel {
+      border: 1.5px solid var(--ink);
+      box-shadow: 0 4px var(--ink);
+      border-radius: 25px;
+    }
+    .hero {
+      background: #c9b6f2;
+      color: var(--ink);
+      min-height: 252px;
+    }
+    .hero .cap {
+      color: #493164;
+      max-width: 62%;
+    }
+    .hero h2 {
+      font-size: 33px;
+      margin-top: 14px;
+      text-wrap: balance;
+    }
+    .hero h2,
+    .hero p {
+      max-width: 61%;
+      overflow-wrap: anywhere;
+    }
+    .hero p {
+      color: #372e4d;
+      font-size: 15px;
+      line-height: 1.42;
+      margin: 9px 0 19px;
+    }
+    .hero .flex {
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .hero button,
+    .hero button:first-child {
+      border-radius: 24px;
+      border: 1px solid var(--ink);
+      font-size: 14px;
+      padding: 10px 14px;
+      background: #fff7eb;
+      color: var(--ink);
+    }
+    .hero button:first-child,
+    .primary {
+      background: var(--ink);
+      color: white;
+    }
+    .hero button:hover,
+    .primary:hover,
+    .composer .primary:hover {
+      background: #574481;
+      color: white;
+    }
+    .art {
+      inset: auto 0 0 auto;
+      width: 41%;
+      height: auto;
+      opacity: 1;
+      stroke: none;
+      pointer-events: none;
+    }
+    .pill {
+      background: #ffe2cf;
+      color: #74351e;
+    }
+    .metric svg {
+      width: 51px;
+      height: 51px;
+    }
+    .metric strong {
+      font-variant-numeric: tabular-nums;
+    }
+    .feed {
+      margin-top: 30px;
+    }
+    .feed h3:before {
+      content: "✷";
+      color: #7346a2;
+      margin-right: 8px;
+    }
+    #mode {
+      color: #5e4082;
+      background: #eee3fa;
+      padding: 5px 12px;
+      border-radius: 20px;
+    }
+    .mine {
+      background: #e8ddfa;
+    }
+    .dock {
+      background: linear-gradient(transparent, #fbf6eb 24%);
+    }
+    .composer {
+      border: 1.5px solid var(--ink);
+      box-shadow: 0 3px var(--ink);
+    }
+    .composer textarea {
+      background: transparent;
+    }
+    .composer .primary {
+      background: var(--ink);
+      border-radius: 50%;
+    }
+    .chip {
+      gap: 6px;
+      border-color: #cabeb6;
+      padding: 8px 12px;
+    }
+    .chip svg {
+      color: #614295;
+    }
+    .chip:nth-child(3n + 1) {
+      background: #ffdfc3;
+    }
+    .chip:nth-child(3n + 2) {
+      background: #e8dcff;
+    }
+    .chip:nth-child(3n) {
+      background: #e2ebce;
+    }
+    .chip:hover,
+    .day:hover,
+    .soft:hover,
+    #mode:hover {
+      background: #ffe29f;
+    }
+    dialog {
+      border: 1.5px solid var(--ink);
+      box-shadow: 0 5px var(--ink);
+    }
+    dialog::backdrop {
+      background: #25174066;
+    }
+    input,
+    textarea,
+    select {
+      border-color: #d6cac3;
+    }
+    .bar {
+      background: #e6dbf2;
+    }
+    @media (max-width: 905px) {
+      .hero h2 {
+        font-size: 28px;
+      }
+      .hero {
+        padding: 18px;
+      }
+      .hero button {
+        padding: 8px 10px;
+      }
+      .art {
+        width: 38%;
+        bottom: 43px;
+      }
+      .hero h2,
+      .hero p {
+        max-width: 65%;
+      }
+      .panel {
+        padding: 16px;
+      }
+      .metric {
+        gap: 8px;
+        grid-template-columns: 48px 1fr auto;
+      }
+      .metric strong {
+        font-size: 21px;
+      }
+      .day {
+        padding-inline: 4px;
+      }
+    }
+    @media (max-width: 720px) {
+      h1 {
+        font-size: 33px;
+      }
+      .brand {
+        font-size: 27px;
+      }
+      .brand svg {
+        width: 32px;
+      }
+      .day {
+        border-radius: 11px;
+        gap: 2px;
+      }
+      .hero {
+        min-height: 219px;
+      }
+      .art {
+        bottom: 0;
+        max-width: 195px;
+      }
+      .grid {
+        gap: 18px;
+      }
+      .metric svg {
+        width: 42px;
+        height: 42px;
+      }
+      .metric:last-child {
+        padding-bottom: 6px;
+      }
+      h3 {
+        font-size: 21px;
+      }
+    }
+    @media (max-width: 490px) {
+      .hero h2 {
+        font-size: 26px;
+      }
+      .art {
+        bottom: 55px;
+      }
+      .hero .flex button {
+        padding: 8px 11px;
+      }
+      .hero p {
+        font-size: 14px;
+      }
+      .hero h2,
+      .hero p {
+        max-width: 63%;
+      }
+    }
+    body {
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header > div,
+    main {
+      width: min(100% - 36px, 1220px);
+    }
+    header > div {
+      height: 60px;
+    }
+    main {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 24px;
+      padding: 18px 0;
+    }
+    .dashboard,
+    .feed {
+      min-height: 0;
+      min-width: 0;
+    }
+    .dashboard {
+      overflow: auto;
+      padding: 2px 6px 10px;
+      overscroll-behavior: contain;
+    }
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .week {
+      margin: 14px 0 18px;
+    }
+    .day {
+      padding: 6px 0;
+      gap: 4px;
+      font-size: 16px;
+    }
+    .day small {
+      font-size: 13px;
+    }
+    .art {
+      max-width: 220px;
+      bottom: 0;
+    }
+    .hero {
+      min-height: 232px;
+      padding: 20px;
+    }
+    .panel {
+      padding: 16px 22px;
+    }
+    .metric {
+      padding: 10px 0;
+    }
+    .feed {
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+      width: 100%;
+      max-width: none;
+      background: #fffcf6;
+      border: 1.5px solid var(--ink);
+      border-radius: 24px;
+      box-shadow: 0 4px var(--ink);
+      overflow: hidden;
+    }
+    .feed > .spread {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--line);
+      gap: 6px;
+    }
+    #latest {
+      margin-left: auto;
+      font-size: 13px;
+      padding: 5px 10px;
+      background: #ffdc83;
+    }
+    #chat {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      overflow-anchor: none;
+      scrollbar-color: #ad98c6 transparent;
+      scrollbar-width: thin;
+      padding: 4px 16px;
+      outline-offset: -3px;
+    }
+    .bubble {
+      max-width: 90%;
+      padding: 11px 14px;
+      font-size: 15px;
+    }
+    .dock {
+      position: static;
+      background: transparent;
+      width: 100%;
+      margin: 0;
+      padding: 10px 14px 15px;
+      border-top: 1px solid var(--line);
+    }
+    .quick {
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .chip {
+      font-size: 13px;
+      padding: 5px 9px;
+      gap: 4px;
+    }
+    .composer {
+      padding: 5px 7px;
+      gap: 4px;
+    }
+    .composer button {
+      padding: 8px;
+    }
+    #preview:not([hidden]) {
+      display: flex;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    #photo {
+      max-height: 54px;
+    }
+    @media (min-width: 901px) and (max-height: 770px) {
+      header > div {
+        height: 53px;
+      }
+      main {
+        padding: 12px 0;
+      }
+      h1 {
+        font-size: 33px;
+      }
+      .hero {
+        min-height: 214px;
+        padding: 16px 18px;
+      }
+      .hero h2 {
+        margin-top: 8px;
+        font-size: 28px;
+      }
+      .hero p {
+        margin: 7px 0 12px;
+      }
+      .week {
+        margin: 9px 0 14px;
+      }
+      .metric {
+        padding: 6px 0;
+      }
+      .metric svg {
+        height: 44px;
+        width: 44px;
+      }
+      .panel {
+        padding: 12px 18px;
+      }
+      .art {
+        max-width: 186px;
+      }
+    }
+    @media (max-width: 1040px) {
+      .day {
+        flex-direction: column;
+        gap: 1px;
+      }
+      .hero h2 {
+        font-size: 27px;
+      }
+      .hero button,
+      .hero button:first-child {
+        font-size: 13px;
+        padding: 8px 10px;
+      }
+    }
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 56%);
+        gap: 12px;
+        padding: 8px 0 12px;
+        width: calc(100% - 20px);
+      }
+      .dashboard {
+        padding: 2px 4px 9px;
+      }
+      .week {
+        margin: 8px 0 12px;
+      }
+      .day {
+        padding: 3px 0;
+      }
+      h1 {
+        font-size: 28px;
+      }
+      .hero {
+        min-height: 190px;
+        padding: 15px;
+      }
+      .hero h2 {
+        margin-top: 7px;
+      }
+      .hero p {
+        margin: 6px 0 12px;
+      }
+      .feed > .spread {
+        padding: 7px 12px;
+      }
+      .quick {
+        flex-wrap: nowrap;
+        padding-bottom: 6px;
+      }
+      .dock {
+        padding: 6px 8px 10px;
+      }
+      .feed h3 {
+        font-size: 19px;
+      }
+      #chat {
+        padding: 1px 10px;
+      }
+      .bubble {
+        font-size: 14px;
+        margin: 7px 0;
+      }
+      #mode,
+      #latest {
+        font-size: 12px;
+        padding: 5px 7px;
+      }
+    }
+    @media (max-width: 490px) {
+      .art {
+        bottom: 44px;
+      }
+      .panel {
+        padding: 12px;
+      }
+      .feed h3:before {
+        display: none;
+      }
+    }
+    @media (max-height: 550px) {
+      .quick {
+        flex-wrap: nowrap;
+      }
+      #photo {
+        max-height: 32px;
+      }
+      .composer textarea {
+        max-height: 48px;
+      }
+      header > div {
+        height: 44px;
+      }
+      .feed > .spread {
+        padding: 5px 10px;
+      }
+      main:has(.feed:focus-within) {
+        grid-template-rows: minmax(0, 1fr);
+      }
+    }
+    @media (max-height: 550px) and (max-width: 900px) {
+      main:has(.feed:focus-within) .dashboard {
+        display: none;
+      }
+    }
+    @media (min-width: 1200px) {
+      .chip {
+        padding: 5px 6px;
+        font-size: 12px;
+      }
+    }
+    @media (min-width: 901px) and (max-width: 1199px) {
+      .quick {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .chip {
+        justify-content: center;
+      }
+      .hero h2,
+      .hero p {
+        max-width: 58%;
+      }
+    }
+    @media (max-height: 550px) and (max-width: 900px) {
+      main:has(.feed:focus-within) .dashboard {
+        display: block;
+      }
+      main:has(.feed:focus-within) {
+        grid-template-rows: minmax(0, 1fr) minmax(0, 75%);
+      }
+    }
+    .journal {
+      margin-left: auto;
+      font-size: 13px;
+      padding: 5px 8px;
+      color: #55416f;
+    }
+    .older {
+      display: block;
+      margin: 8px auto;
+      font-size: 13px;
+    }
+    #latest:not([hidden]) + .journal {
+      margin-left: 0;
+    }
+    @media (max-width: 460px) {
+      .feed > .spread {
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+      .journal {
+        font-size: 12px;
+        padding: 4px;
+      }
+    }
+    #cloud {
+      font-size: 13px;
+      color: #55416f;
+      background: #eee3fa;
+      border-radius: 16px;
+    }
+    #welcome {
+      margin: 0 0 12px;
+    }
+    @media (max-width: 600px) {
+      header > div {
+        width: calc(100% - 12px);
+        gap: 2px;
+      }
+      header button,
+      #cloud {
+        padding: 6px 5px;
+        font-size: 12px;
+      }
+      .brand {
+        font-size: 22px;
+      }
+      .brand svg {
+        width: 25px;
+      }
+      .dock {
+        padding-bottom: max(8px, env(safe-area-inset-bottom));
+      }
+      header {
+        padding-top: env(safe-area-inset-top);
+      }
+    }
+    @media (max-width: 375px) {
+      .brand svg {
+        display: none;
+      }
+    }
+  </style>
+  <body>
+    <div id="notice" hidden></div>
+    <header>
+      <div>
+        <div class="brand flex">
+          <svg aria-hidden="true" viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="21" fill="#ffcb65" />
+            <g
+              transform="translate(22 25) scale(.43)"
+              stroke="#282139"
+              fill="#282139"
+              stroke-width="3"
+            >
+              <path
+                d="M-33 -3L-32 -35L-13 -21Q0 -24 13 -21L33 -36L33 -2C42 34 -43 34 -33 -3Z"
+              />
+              <g stroke="none" fill="#fff4d5">
+                <ellipse cx="-12" cy="-4" rx="7" ry="9" />
+                <ellipse cx="12" cy="-4" rx="7" ry="9" />
+              </g>
+              <path d="M-10 -8V-3M14 -8V-3" stroke-width="5" />
+              <path
+                stroke="#fff4d5"
+                fill="none"
+                stroke-width="1.7"
+                d="M-6 9Q-3 13 0 8Q3 13 6 9"
+              />
+              <path stroke="#ff947a" d="M-2 4H2L0 6Z" />
+              <path
+                fill="none"
+                stroke-width="2"
+                d="M-23 3L-43 -1M-23 7L-44 10M23 3L42 0M23 7L43 12"
+              />
+            </g></svg
+          >Form
+        </div>
+        <button class="push" id="cloud" onclick="cloudPanel()">Connect</button
+        ><button onclick="plan()">Week</button
+        ><button onclick="historyView()">Progress</button
+        ><button
+          onclick="settings()"
+          id="gear"
+          aria-label="Settings and data"
+        ></button>
+      </div>
+    </header>
+    <main>
+      <div class="dashboard">
+        <div class="panel" id="welcome">
+          <h3>Welcome to Form</h3>
+          <p>
+            Connect to load your records, or import an export from your Mac.
+          </p>
+          <div class="row">
+            <button class="primary" onclick="cloudPanel()">Connect</button
+            ><button onclick="$('file').click()">Import records</button
+            ><button onclick="settings()">Set targets</button>
+          </div>
+        </div>
+        <div class="spread">
+          <h1 id="head"></h1>
+          <button class="soft" id="back" onclick="go(today())"></button>
+        </div>
+        <div class="week" id="days"></div>
+        <div class="grid">
+          <section class="hero" id="card"></section>
+          <section class="panel" id="food"></section>
+        </div>
+      </div>
+      <div class="feed">
+        <div class="spread">
+          <h3>Coach</h3>
+          <button id="latest" hidden aria-label="Jump to latest message">
+            Latest ↓</button
+          ><button
+            class="journal"
+            title="Coach memory and app requests"
+            aria-label="Coach memory and app requests"
+            onclick="notebook()"
+          >
+            Memory</button
+          ><button id="mode" class="sub" onclick="settings()"></button>
+        </div>
+        <div
+          id="chat"
+          role="log"
+          tabindex="0"
+          aria-label="Coach conversation"
+          aria-live="polite"
+        ></div>
+        <div class="dock">
+          <div class="quick" id="chips"></div>
+          <div id="preview" hidden>
+            <img id="photo" /><button onclick="clearPic()">Remove</button>
+          </div>
+          <form id="composer" class="composer flex">
+            <button
+              type="button"
+              id="cam"
+              aria-label="Attach a meal photo or workout screenshot"
+              onclick="$('image').click()"
+            ></button
+            ><textarea
+              id="msg"
+              placeholder="Ask or log anything…"
+              rows="1"
+              aria-label="Message"
+            ></textarea
+            ><button
+              type="button"
+              id="mic"
+              aria-label="Voice input"
+              onclick="voice()"
+            ></button
+            ><button class="primary" id="send" aria-label="Send"></button>
+          </form>
+        </div>
+      </div>
+    </main>
+    <dialog id="modal">
+      <button id="close" aria-label="Close" onclick="closeBox()">✕</button>
+      <div id="sheet"></div>
+    </dialog>
+    <input hidden type="file" id="image" accept="image/*" /><input
+      type="file"
+      hidden
+      id="file"
+      accept=".json,.txt"
+    />
+    <script>
+      const hevy = [];
+      const $ = (id) => document.getElementById(id),
+        esc = (x) =>
+          String(x ?? "").replace(
+            /[&<>"']/g,
+            (c) => "&#" + c.charCodeAt(0) + ";",
+          ),
+        ico = (p) => '<svg viewBox="0 0 24 24"><path d="' + p + '"/></svg>',
+        icons = [
+          "M4 7h4l2-3h4l2 3h4q2 0 2 2v10H2V9q0-2 2-2M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+          "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
+          "M3 3l19 9-19 9 4-9zM7 12h14",
+          "M3 7h5m4 0h9M3 17h9m4 0h5M12 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
+          "M12 5v14M5 12h14",
+          "M2 10v4M5 6v12M8 8v8M8 12h8M16 8v8M19 6v12M22 10v4",
+          "M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 6V2M9 2h6M12 14l3-4",
+        ];
+      ["cam", "mic", "send", "gear"].forEach(
+        (id, j) => ($(id).innerHTML = ico(icons[j])),
+      );
+      const fmt = (d) =>
+          [
+            d.getFullYear(),
+            String(d.getMonth() + 1).padStart(2, "0"),
+            String(d.getDate()).padStart(2, "0"),
+          ].join("-"),
+        today = () => fmt(new Date()),
+        date = (k) => new Date(k + "T12:00:00"),
+        plus = (k, i) => {
+          let d = date(k);
+          d.setDate(d.getDate() + i);
+          return fmt(d);
+        },
+        mon = (k) => plus(k, -((date(k).getDay() + 6) % 7)),
+        week = (k) => Array.from({ length: 7 }, (_, i) => plus(mon(k), i)),
+        short = (k) =>
+          date(k).toLocaleDateString("en-GB", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          });
+      let day = today(),
+        online = false,
+        pic = "",
+        sync = false;
+      const base = {
+        profile: "",
+        wods: {},
+        days: {},
+        chat: [],
+        weights: {},
+        targets: [0, 0, 0],
+        h: [],
+        wu: [],
+      };
+      let db = base;
+      try {
+        db = JSON.parse(localStorage.getItem("form-v1")) || base;
+      } catch {}
+      function warn(t) {
+        $("notice").hidden = false;
+        $("notice").textContent = t;
+      }
+      function save() {
+        const ok = persist();
+        if (ok) changed();
+        return ok;
+      }
+      const PAGE = 32;
+      function prepare() {
+        if (!Array.isArray(db.chat)) throw Error();
+        db.pages ??= [];
+        db.notes ??= [];
+        db.changes ??= [];
+        db.recap ??= [];
+        db.processed ??= 0;
+        if (![db.pages, db.notes, db.changes, db.recap].every(Array.isArray))
+          throw Error();
+        if (
+          !db.notes.every((n) => typeof n === "string") ||
+          !db.changes.every((n) => typeof n?.text === "string") ||
+          !db.recap.every((n) => typeof n?.text === "string")
+        )
+          throw Error();
+        digest();
+      }
+      function remember(note) {
+        note = note.trim();
+        if (
+          !note ||
+          note.length > 400 ||
+          db.notes.length >= 20 ||
+          db.notes.some((s) => s.toLowerCase() === note.toLowerCase())
+        )
+          return false;
+        db.notes.push(note);
+        return true;
+      }
+      function digest() {
+        while (db.processed < db.chat.length) {
+          const j = db.processed++,
+            m = db.chat[j];
+          if (
+            m.user &&
+            !m.local &&
+            !db.pauseMemory &&
+            /^(?:i (?:always prefer|prefer|usually train|can only train|never eat|avoid|am allergic to)|my (?:main goal|gym|weekly schedule) is)\b/i.test(
+              m.text,
+            ) &&
+            !/[?]|\b(today|tomorrow|this week|right now)\b/i.test(m.text)
+          )
+            remember(m.text);
+          const old = db.chat[j - 8];
+          if (!old?.user || old.local || db.pauseMemory) continue;
+          const t = old.text.replace(/\s+/g, " ").trim();
+          if (!t || /^coaching test|^image attached/i.test(t)) continue;
+          const topic =
+            [
+              [
+                "Nutrition",
+                /meal|food|calor|kcal|protein|dinner|breakfast|lunch/i,
+              ],
+              ["Recovery", /sleep|recover|tired|sore/i],
+              ["Bodyweight", /weigh|scale reading/i],
+              ["Gym", /pulldown|bench|solo|hypertrophy|delts|dumbbells?|gym/i],
+              ["CrossFit", /class|wod|crossfit|rx |amrap/i],
+            ].find(([, re]) => re.test(t))?.[0] || "Other";
+          const prev = db.recap.find((r) => r.topic === topic);
+          const answer = db.chat[j - 7];
+          const advice =
+            answer &&
+            !answer.user &&
+            !answer.local &&
+            !/nothing logged|unavailable|quota|connection|error|http [45]/i.test(
+              answer.text,
+            )
+              ? answer.text
+                  .replace(/\s+/g, " ")
+                  .trim()
+                  .split(/(?<=[.!?])\s/)
+                  .slice(0, 2)
+                  .join(" ")
+                  .slice(0, 220)
+              : "";
+          const entry = {
+            topic,
+            previousAdvice: advice,
+            count: (prev?.count || 0) + 1,
+            date: old.date,
+            text: t.slice(0, 160) + (t.length > 160 ? "…" : ""),
+          };
+          db.recap = [
+            entry,
+            ...db.recap.filter((r) => r.topic !== topic),
+          ].slice(0, 6);
+        }
+      }
+      function readPage(key) {
+        if (!/^form-history-[a-z0-9-]+$/.test(key)) throw Error();
+        const page = JSON.parse(localStorage.getItem(key));
+        if (!Array.isArray(page)) throw Error();
+        return page;
+      }
+      function persist() {
+        digest();
+        const pending = [];
+        try {
+          while (db.chat.length >= PAGE * 2) {
+            const key =
+              "form-history-" +
+              Date.now().toString(36) +
+              "-" +
+              Math.random().toString(36).slice(2);
+            const chunk = db.chat.slice(0, PAGE);
+            localStorage.setItem(key, JSON.stringify(chunk));
+            pending.push({ key, chunk });
+            db.pages.push(key);
+            db.chat.splice(0, PAGE);
+            db.processed -= PAGE;
+          }
+          localStorage.setItem("form-v1", JSON.stringify(db));
+          return true;
+        } catch {
+          for (const { key, chunk } of pending.reverse()) {
+            db.pages.pop();
+            db.chat.unshift(...chunk);
+            db.processed += PAGE;
+            localStorage.removeItem?.(key);
+          }
+          warn(
+            "Storage full or unavailable. Export your records before closing.",
+          );
+          return false;
+        }
+      }
+      prepare();
+      function historyCount() {
+        return db.pages.length * PAGE + db.chat.length;
+      }
+      function historySlice(start, end) {
+        const tail = db.pages.length * PAGE,
+          rows = [];
+        for (
+          let n = Math.floor(start / PAGE);
+          n < db.pages.length && n * PAGE < end;
+          n++
+        ) {
+          rows.push(
+            ...readPage(db.pages[n]).slice(
+              Math.max(0, start - n * PAGE),
+              end - n * PAGE,
+            ),
+          );
+        }
+        if (end > tail)
+          rows.push(...db.chat.slice(Math.max(0, start - tail), end - tail));
+        return rows;
+      }
+      function fullBackup() {
+        return {
+          ...db,
+          chat: historySlice(0, historyCount()),
+          processed: historyCount(),
+          pages: [],
+          ai: false,
+          planOn: false,
+        };
+      }
+      function contextNotes() {
+        return db.pauseMemory
+          ? {}
+          : {
+              savedPreferences: db.notes.slice(-20),
+              olderConversationTopicsAndLastUserExcerpts: db.recap,
+            };
+      }
+      function notebook() {
+        show(
+          "Coach memory",
+          "<p class=sub>Form saves clear preferences such as “I prefer dumbbells” and groups older messages by topic on this device. When AI is on, these notes and summaries go with your coaching questions. The last eight messages are separate.</p><div class=row>" +
+            btn(
+              db.pauseMemory ? "Resume memory" : "Pause memory",
+              "toggleNotes()",
+            ) +
+            btn("App requests (" + db.changes.length + ")", "requests()") +
+            '</div><h3>Saved preferences</h3><form id=notesForm><label>One per line · up to 20<textarea id=notes rows=5 placeholder="I prefer dumbbells">' +
+            esc(db.notes.join("\n")) +
+            "</textarea></label><button class=primary>Save preferences</button></form><h3>Earlier conversations</h3>" +
+            (db.recap.length
+              ? db.recap
+                  .map(
+                    (r) =>
+                      "<div class=item><b>" +
+                      esc(r.topic) +
+                      "</b> · " +
+                      esc(r.count) +
+                      " messages<small>Last mentioned " +
+                      esc(r.date || "") +
+                      "</small>" +
+                      esc(r.text) +
+                      (r.previousAdvice
+                        ? "<small>Earlier reply · " +
+                          esc(r.previousAdvice) +
+                          "</small>"
+                        : "") +
+                      "</div>",
+                  )
+                  .join("") + btn("Clear summary", "clearSummary()")
+              : "<p class=sub>Topics appear here as messages leave the recent conversation.</p>"),
+        );
+        $("notesForm").onsubmit = (e) => {
+          e.preventDefault();
+          const rows = [
+            ...new Set(
+              $("notes")
+                .value.split("\n")
+                .map((s) => s.trim())
+                .filter(Boolean),
+            ),
+          ];
+          if (rows.length > 20 || rows.some((s) => s.length > 400))
+            return alert("Use up to 20 lines of 400 characters each.");
+          db.notes = rows;
+          commit();
+        };
+      }
+      function toggleNotes() {
+        db.pauseMemory = !db.pauseMemory;
+        save();
+        notebook();
+      }
+      function clearSummary() {
+        db.recap = [];
+        save();
+        notebook();
+      }
+      function requests() {
+        show(
+          "App requests",
+          "<p>Type “App change: add a rest timer” in chat. Requests stay here until you copy them into your development chat. Saving one leaves the app unchanged.</p><div class=row>" +
+            btn("New request", "startRequest()", "primary") +
+            (db.changes.some((x) => !x.done)
+              ? btn("Copy open requests", "copyRequests()")
+              : "") +
+            "</div><div id=copyResult></div>" +
+            db.changes
+              .map(
+                (x, i) =>
+                  "<div class=item><small>" +
+                  esc(x.date) +
+                  " · " +
+                  (x.done ? "Closed" : "Open") +
+                  "</small><p>" +
+                  esc(x.text) +
+                  "</p>" +
+                  btn(
+                    x.done ? "Reopen" : "Close request",
+                    "changeStatus(" + i + ")",
+                  ) +
+                  "</div>",
+              )
+              .join(""),
+        );
+      }
+      function startRequest() {
+        closeBox();
+        const input = $("msg");
+        input.value = "App change: " + input.value;
+        input.focus();
+      }
+      function changeStatus(i) {
+        db.changes[i].done = !db.changes[i].done;
+        save();
+        requests();
+      }
+      async function copyRequests() {
+        const text =
+          "Please make these changes to Form on my Mac.\n" +
+          db.changes
+            .filter((x) => !x.done)
+            .map((x) => "- " + x.text)
+            .join("\n");
+        try {
+          await navigator.clipboard.writeText(text);
+          $("copyResult").textContent =
+            "Copied. Paste into your development chat.";
+        } catch {
+          $("copyResult").innerHTML =
+            "<textarea readonly id=manualCopy>" + esc(text) + "</textarea>";
+          $("manualCopy").select();
+        }
+      }
+      function command(text) {
+        if (/^\/?(?:memory|coach memory)$/i.test(text)) {
+          notebook();
+          return true;
+        }
+        if (/^\/?(?:requests|app requests)$/i.test(text)) {
+          requests();
+          return true;
+        }
+        const change = text.match(
+          /^(?:\/change|app (?:change|request)|feature request|change the app)(?:\s*[:–-]\s*|\s+|$)([\s\S]*)/i,
+        );
+        const pin = text.match(
+          /^\/?remember(?: that)?(?:\s*:\s*|\s+|$)([\s\S]*)/i,
+        );
+        if (!change && !pin) return false;
+        const value = (change || pin)[1].trim();
+        if (!value) {
+          if (change) requests();
+          else notebook();
+          return true;
+        }
+        let reply;
+        if (change) {
+          db.changes.unshift({ date: today(), text: value, done: false });
+          reply =
+            "Request added to your local list. Type “requests” to copy it into your development chat. The app hasn’t changed yet.";
+        } else {
+          reply = remember(value.replace(/\s+/g, " "))
+            ? "Saved in Coach memory." +
+              (db.pauseMemory ? " Memory is paused." : "")
+            : "Already saved or too long. Check Coach memory for the 20 notes limit and 400 character limit.";
+        }
+        db.chat.push(
+          { text, date: day, user: true, local: true },
+          { text: reply, date: day, user: false, local: true },
+        );
+        if (!save())
+          db.chat.at(-1).text =
+            "Kept in this tab only. Export your records before closing.";
+        draw(true);
+        return true;
+      }
+      const D = (k = day) => (db.days[k] ??= { meals: [] }),
+        W = (k = day) => db.wods[k],
+        status = (k) =>
+          D(k).status ||
+          (db.h.some((w) => w.date === k) || db.wu.some((w) => w.date === k)
+            ? "Done"
+            : ""),
+        training = (k) =>
+          D(k).train ?? ["Done", "Gym", "Class"].includes(status(k)),
+        tot = (k = day) =>
+          D(k).meals.reduce((a, m) => [a[0] + m.cal, a[1] + m.pro], [0, 0]),
+        goal = () => [db.targets[training(day) ? 0 : 1], db.targets[2]],
+        btn = (t, a, c = "soft") =>
+          '<button class="' + c + '" onclick="' + a + '">' + t + "</button>",
+        show = (t, x) => {
+          $("sheet").innerHTML = "<h2>" + esc(t) + "</h2>" + x;
+          $("modal").showModal();
+          $("modal").scrollTop = 0;
+        },
+        closeBox = () => $("modal").close();
+      const rolling = () => Array.from({ length: 7 }, (_, i) => plus(day, -i)),
+        work = () =>
+          rolling()
+            .filter((k) => status(k) === "Done")
+            .map((k) =>
+              [
+                D(k).note,
+                D(k).actual,
+                ...db.h
+                  .filter((w) => w.date === k)
+                  .flatMap((w) => w.ex.map((e) => e[0])),
+                ...db.wu.filter((w) => w.date === k).map((w) => w.text),
+              ].join(" "),
+            )
+            .join(" ")
+            .toLowerCase();
+      function go(k) {
+        day = k;
+        closeBox();
+        draw();
+        if (document.querySelector)
+          document.querySelector(".dashboard").scrollTop = 0;
+      }
+      const transcript = $("chat"),
+        latest = $("latest");
+      let renderedChat = null,
+        following = true;
+      function chatEnd() {
+        following = true;
+        transcript.scrollTop = transcript.scrollHeight;
+        latest.hidden = true;
+      }
+      function trackPosition() {
+        following =
+          transcript.scrollHeight -
+            transcript.clientHeight -
+            transcript.scrollTop <=
+          16;
+        latest.hidden = following;
+      }
+      transcript.addEventListener("scroll", trackPosition);
+      if (typeof window !== "undefined") {
+        if ("scrollRestoration" in window.history)
+          window.history.scrollRestoration = "manual";
+        window.addEventListener("pageshow", () =>
+          requestAnimationFrame(chatEnd),
+        );
+      }
+      latest.onclick = () => {
+        renderChat(true);
+        transcript.focus({ preventScroll: true });
+      };
+      if (typeof ResizeObserver !== "undefined")
+        new ResizeObserver(() => {
+          if (following) chatEnd();
+          else trackPosition();
+        }).observe(transcript);
+      let firstShown = 0,
+        loadingOlder = false;
+      function bubbles(rows) {
+        return rows
+          .map(
+            (m) =>
+              '<div class="bubble ' +
+              (m.user ? "mine" : "") +
+              '">' +
+              esc(m.text) +
+              "</div>",
+          )
+          .join("");
+      }
+      function earlierButton() {
+        return firstShown
+          ? btn("Earlier messages ↑", "loadOlder()", "soft older")
+          : "";
+      }
+      function loadOlder() {
+        if (!firstShown || loadingOlder) return;
+        loadingOlder = true;
+        try {
+          const start = Math.max(0, firstShown - PAGE),
+            more = historySlice(start, firstShown);
+          const h = transcript.scrollHeight,
+            y = transcript.scrollTop;
+          firstShown = start;
+          transcript.querySelector(".older")?.remove();
+          transcript.insertAdjacentHTML(
+            "afterbegin",
+            earlierButton() + bubbles(more),
+          );
+          transcript.scrollTop = y + transcript.scrollHeight - h;
+          trackPosition();
+        } catch {
+          warn("Earlier messages could not be opened in this browser.");
+        } finally {
+          loadingOlder = false;
+        }
+      }
+      transcript.addEventListener("scroll", () => {
+        if (!following && transcript.scrollTop < 60) loadOlder();
+      });
+      function renderChat(force = false) {
+        const count = historyCount();
+        if (!force && count === renderedChat) return;
+        const bottom = force || following || renderedChat === null;
+        const top = transcript.scrollTop;
+        if (bottom || renderedChat === null || count < renderedChat) {
+          firstShown = Math.max(0, count - PAGE);
+          transcript.innerHTML = count
+            ? earlierButton() + bubbles(historySlice(firstShown, count))
+            : "<div class=bubble>How much time have you got? Try “15 minutes after class” or “45 minutes at the gym”. You can log food here too.</div>";
+        } else
+          transcript.insertAdjacentHTML(
+            "beforeend",
+            bubbles(historySlice(renderedChat, count)),
+          );
+        renderedChat = count;
+        if (bottom) chatEnd();
+        else {
+          transcript.scrollTop = top;
+          trackPosition();
+        }
+      }
+      function draw(jump = false) {
+        $("welcome").hidden = !!db.targets[0];
+
+        let w = W(),
+          s = status(day),
+          isGym = s === "Gym",
+          rest = s === "Rest",
+          done = s === "Done",
+          title = done
+            ? D().actual ||
+              db.h.find((a) => a.date === day)?.title ||
+              "Session logged"
+            : rest
+              ? "Rest day"
+              : isGym
+                ? "Upper body · V-taper"
+                : w?.title || "Plan your training",
+          info = done
+            ? D().note ||
+              db.wu.find((w) => w.date === day)?.text ||
+              "Saved to your training history."
+            : rest
+              ? "Take the day off. Your weekly plan is still available."
+              : isGym
+                ? "45–50 min · Lats, upper chest and side delts. Review your recent work before choosing sets."
+                : w?.why ||
+                  "Paste your gym’s programme or choose a solo session to fit the time you have.";
+        $("head").textContent = day === today() ? "Today" : short(day);
+        $("back").textContent = day === today() ? short(day) : "Back to today";
+        $("days").innerHTML = week(day)
+          .map((k) =>
+            btn(
+              "<small>" +
+                short(k).slice(0, 3) +
+                "</small>" +
+                date(k).getDate() +
+                '<i class="' +
+                (status(k) ? "planned" : "") +
+                '"></i>',
+              "go('" + k + "')",
+              "day " + (day === k ? "on" : ""),
+            ),
+          )
+          .join("");
+        const sky =
+          '<svg class="art" aria-hidden="true" viewBox="0 0 220 252" xmlns="http://www.w3.org/2000/svg"><circle cx="127" cy="130" r="85" fill="#ffcc68"/><path fill="#ffae83" d="M0 252Q45 138 139 196Q188 139 240 142V252"/><path fill="#885ca6" d="M0 252Q120 174 240 210V252"/><path fill="#4a376b" d="M14 252Q71 225 135 228Q193 194 221 191V252"/><g fill="#fff9d7"><path id="spark" d="M0 -11Q1 0 8 0Q0 1 0 11Q-1 0 -8 0Q0 -1 0 -11" transform="translate(26 112)"/><use href="#spark" x="160" y="-89"/><use href="#spark" x="172" y="40"/><circle cx="56" cy="25" r="3"/><circle cx="15" cy="163" r="2"/></g><g stroke="#282139" fill="#282139" stroke-width="3">';
+        const face =
+          '<path d="M-33 -3L-32 -35L-13 -21Q0 -24 13 -21L33 -36L33 -2C42 34 -43 34 -33 -3Z"/><g stroke="none" fill="#fff4d5"><ellipse cx="-12" cy="-4" rx="7" ry="9"/><ellipse cx="12" cy="-4" rx="7" ry="9"/></g><path d="M-10 -8V-3M14 -8V-3" stroke-width="5"/><path stroke="#fff4d5" fill="none" stroke-width="1.7" d="M-6 9Q-3 13 0 8Q3 13 6 9"/><path stroke="#ff947a" d="M-2 4H2L0 6Z"/><path fill="none" stroke-width="2" d="M-23 3L-43 -1M-23 7L-44 10M23 3L42 0M23 7L43 12"/>';
+        const lift =
+          '<path d="M130 179Q183 201 177 157T196 121" stroke-width="11" fill="none"/><path d="M105 174L82 198L64 193M130 172L149 205L164 201" stroke-width="16" fill="none"/><path d="M104 134L77 109L71 64M141 134L159 99L156 57" stroke-width="13" fill="none"/><path d="M101 115Q79 170 92 180Q116 192 147 180L137 114Z" fill="#fa634d"/><path d="M97 137Q117 144 139 137M93 155Q119 163 142 155" stroke="#fff2d8" stroke-width="8" fill="none"/><g transform="translate(118 109) rotate(-5)">' +
+          face +
+          '</g><g transform="rotate(-6 114 55)"><path d="M17 55H211" stroke-width="6"/><path stroke-width="16" d="M42 31V79M185 31V79"/><path stroke-width="11" d="M26 40V70M201 40V70"/><path stroke="#efe2f3" stroke-width="2" d="M40 32V63M183 32V63"/><path stroke-width="16" d="M71 54V64M157 54V64"/><path stroke="#fff6ce" stroke-width="2" d="M68 51V56M73 51V56M154 51V56M159 51V56"/></g>';
+        const nap =
+          '<ellipse cx="126" cy="173" rx="67" ry="34"/><g transform="translate(83 175) rotate(-12)">' +
+          face.replace(
+            /<g stroke="none".*?stroke-width="5"\/>/,
+            '<path d="M-18 -4q6 7 12 0M6 -4q6 7 12 0" stroke="#fff4d5" fill="none"/>',
+          ) +
+          '</g><path stroke="#473651" stroke-width="11" fill="none" d="M183 179Q211 211 118 201"/><path fill="none" stroke-width="4" d="M65 112h12l-12 13h12M86 87h15L86 103h15M111 53h22l-22 22h22"/>';
+        let art = sky + (rest ? nap : lift) + "</g></svg>";
+        $("card").innerHTML =
+          art +
+          "<div class=cap>" +
+          esc(
+            done
+              ? "Completed"
+              : rest
+                ? "Recovery"
+                : isGym
+                  ? "Solo gym"
+                  : w
+                    ? (s === "Class" ? "Planned" : "Available") + " · " + w.type
+                    : "Training",
+          ) +
+          "</div><h2>" +
+          esc(title) +
+          "</h2><p>" +
+          esc(info) +
+          "</p><div class=flex>" +
+          btn(
+            done
+              ? "Edit log"
+              : rest
+                ? "Change plan"
+                : isGym
+                  ? "View session"
+                  : w
+                    ? "View class"
+                    : "Add WOD",
+            done
+              ? "logClass()"
+              : rest
+                ? "plan()"
+                : isGym
+                  ? "solo(50)"
+                  : w
+                    ? "detail()"
+                    : "importW()",
+            "",
+          ) +
+          btn(
+            done ? "15 min extra" : rest ? "Solo session" : "Log training",
+            done ? "solo(15,true)" : rest ? "solo(50)" : "logClass()",
+            "",
+          ) +
+          "</div>";
+        $("food").innerHTML =
+          "<div class=spread><h3>Nutrition</h3>" +
+          btn(training(day) ? "Training day" : "Rest day", "flip()", "pill") +
+          "</div>" +
+          tot()
+            .map((n, i) => {
+              let g = goal()[i],
+                r = Math.round(g - n);
+              return (
+                '<button class=metric onclick="diary()"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" stroke="#efe8df" stroke-width="5"/><path stroke="' +
+                (i ? "#bd4726" : "#6b4198") +
+                '" stroke-width="2" d="' +
+                (i
+                  ? "M14 21h16M17 16v10m10-10v10M14 19v5m16-5v5"
+                  : "M22 12l-7 11h7l-1 9 8-12h-7z") +
+                '"/><circle cx="22" cy="22" r="18" stroke="' +
+                (i ? "#ea6940" : "#8860bc") +
+                '" stroke-width="5" transform="rotate(-90 22 22)" pathLength="100" stroke-dasharray="' +
+                (g ? Math.min((n / g) * 100, 100) : 0) +
+                ' 100"/></svg><div><b>' +
+                (i ? "Protein" : "Calories") +
+                "</b><small>" +
+                Math.round(n) +
+                " / " +
+                g +
+                (i ? " g" : " kcal") +
+                '</small></div><div style="text-align:right"><strong>' +
+                Math.abs(r) +
+                (i ? " g" : "") +
+                "</strong><small>" +
+                (r < 0 ? "over" : "left") +
+                "</small></div></button>"
+              );
+            })
+            .join("");
+        $("mode").textContent = online ? "Paid API" : "Local mode";
+        $("chips").innerHTML = [
+          "Log food",
+          "Solo gym",
+          "15 min extra",
+          "Weigh in",
+          "Add WOD",
+          "WurQ",
+        ]
+          .map((t, i) =>
+            btn(
+              ico(icons[[4, 5, 6, 4, 4, 4][i]]) + t,
+              [
+                "meal()",
+                "solo(50)",
+                "solo(15,true)",
+                "weight()",
+                "importW()",
+                "wurq()",
+              ][i],
+              "chip",
+            ),
+          )
+          .join("");
+        renderChat(jump === true);
+      }
+      function commit() {
+        save();
+        draw();
+        closeBox();
+      }
+      function flip() {
+        D().train = !training(day);
+        commit();
+      }
+      function say(text, user = false) {
+        db.chat.push({ text, user, date: day });
+        save();
+        draw(user);
+      }
+      function detail() {
+        let w = W();
+        show(
+          w.title,
+          "<small>" +
+            short(day) +
+            " · " +
+            esc(w.type) +
+            '</small><p style="white-space:pre-wrap">' +
+            esc(w.text) +
+            "</p><p>" +
+            esc(w.why) +
+            "</p><div class=row>" +
+            btn("Plan class", "setDay('Class')", "primary") +
+            btn("Log result", "logClass()") +
+            btn("Edit WOD", "importW(true)") +
+            "</div>",
+        );
+      }
+      function setDay(s, k = day) {
+        let a = D(k);
+        a.status = s;
+        delete a.train;
+        commit();
+      }
+      function plan() {
+        show(
+          "Your week",
+          "<div class=spread>" +
+            btn("Previous", "day=plus(day,-7);draw();plan()") +
+            "<b>" +
+            short(mon(day)) +
+            "</b>" +
+            btn("Next", "day=plus(day,7);draw();plan()") +
+            "</div><p>Suggest a week with one V-taper session. Choose your total days.</p><div class=row>" +
+            [3, 4, 5]
+              .map((n) => btn(n + " days", "suggest(" + n + ")"))
+              .join("") +
+            "</div><p id=why class=sub>Available classes are left unconfirmed until you plan or log them.</p>" +
+            week(day)
+              .map(
+                (k, i) =>
+                  "<div class=item><div class=spread>" +
+                  btn(short(k), "go('" + k + "')", "") +
+                  "<b>" +
+                  esc(W(k)?.title || "No class imported") +
+                  '</b></div><select aria-label="' +
+                  short(k) +
+                  ' plan" onchange="updateDay(' +
+                  i +
+                  ',this.value)">' +
+                  ["", "Class", "Gym", "Rest", "Done"]
+                    .map(
+                      (v) =>
+                        "<option " +
+                        (status(k) === v ? "selected" : "") +
+                        ' value="' +
+                        v +
+                        '">' +
+                        (v || "Unplanned") +
+                        "</option>",
+                    )
+                    .join("") +
+                  "</select></div>",
+              )
+              .join("") +
+            btn("Import programme", "importW()"),
+        );
+      }
+      function updateDay(i, v) {
+        let k = week(day)[i];
+        if (v === "Done") {
+          day = k;
+          draw();
+          logClass();
+          return;
+        }
+        D(k).status = v;
+        delete D(k).train;
+        save();
+        draw();
+      }
+      function rank(w) {
+        let t = w.text + " " + w.title;
+        return (
+          1 +
+          4 * /bar muscle|back squat|front squat|deadlift/i.test(t) +
+          3 * /dumbbell|snatch|clean and jerk|bench press/i.test(t) +
+          2 * /thruster|wall ball|push jerk/i.test(t)
+        );
+      }
+      function suggest(n) {
+        let days = week(day),
+          free = days.filter((k) => k >= today() && !status(k)),
+          left = Math.max(
+            0,
+            n -
+              days.filter((k) => ["Class", "Gym", "Done"].includes(status(k)))
+                .length,
+          ),
+          gym = !days.some(
+            (k) =>
+              status(k) === "Gym" ||
+              /upper body|v-taper/i.test(D(k).actual || "") ||
+              db.h.some((w) => w.date === k && /v-taper/i.test(w.title)),
+          ),
+          choices = free
+            .filter((k) => W(k))
+            .sort((a, b) => rank(W(b)) - rank(W(a)))
+            .slice(0, Math.max(0, left - Number(gym)));
+        let g =
+          gym && left
+            ? free
+                .filter((k) => !choices.includes(k))
+                .sort(
+                  (a, b) =>
+                    Number(!!W(a)) - Number(!!W(b)) ||
+                    Number(choices.includes(plus(a, -1))) -
+                      Number(choices.includes(plus(b, -1))),
+                )[0]
+            : null;
+        show(
+          "Suggested additions",
+          "<p>Existing plans and completed sessions stay in place. This first pass favours strength, muscle-ups and heavier dumbbells. Check the spacing against your recovery.</p>" +
+            days
+              .filter((k) => choices.includes(k) || k === g)
+              .map(
+                (k) =>
+                  "<div class=item><b>" +
+                  short(k) +
+                  " · " +
+                  esc(k === g ? "V-taper" : W(k).title) +
+                  "</b><p>" +
+                  esc(
+                    k === g ? "Your dedicated upper-body session." : W(k).why,
+                  ) +
+                  "</p></div>",
+              )
+              .join("") +
+            "<p>" +
+            Math.max(0, left - choices.length - Number(!!g)) +
+            " unfilled places</p><button id=apply class=primary>Apply plan</button> " +
+            btn("Cancel", "plan()"),
+        );
+        $("apply").onclick = () => {
+          for (let k of choices.concat(g ? [g] : [])) {
+            D(k).status = k === g ? "Gym" : "Class";
+            delete D(k).train;
+          }
+          commit();
+          plan();
+        };
+      }
+      const defaultLifts = [
+        ["Lat pulldown", 3, "10–12", 75, /lat pulldown/i],
+        ["Incline DB press", 3, "8–10", 105, /incline.*dumbbell/i],
+        ["DB lateral raise", 2, "12–15", 45, /lateral raise.*dumbbell/i],
+        ["DB curls", 2, "8–12", 60, /curl.*dumbbell/i],
+        ["Chest-supported row", 2, "10–12", 75, /chest.supported row/i],
+        ["Pec deck", 2, "10–12", 60, /pec deck/i],
+        [
+          "Bar muscle-up drills",
+          1,
+          "10 min of coached glide swings and transitions",
+          90,
+          /bar muscle/i,
+        ],
+      ];
+      if (!db.template) db.template = defaultLifts.map((x) => x.slice(0, 4));
+      function getLifts() {
+        return (db.template || []).map((a, i) => [
+          ...a,
+          defaultLifts[i]?.[4] || /$^/,
+        ]);
+      }
+      function last(re) {
+        for (let w of db.h) {
+          let e = w.ex.find((e) => re.test(e[0]));
+          if (e)
+            return (
+              "Hevy · " +
+              short(w.date) +
+              " · " +
+              e[1]
+                .map(([a, b]) => (a ?? "–") + " kg × " + (b ?? "–"))
+                .join(", ")
+            );
+        }
+        return "No matching Hevy sets yet";
+      }
+      function prescription(min, extra, tired = false, focus = "") {
+        let lifts = getLifts();
+        if (lifts.length !== 7)
+          return {
+            items: [],
+            reason:
+              "No routine yet. Restore a Form backup in Settings to load a personal routine.",
+          };
+        let t = work(),
+          recent = rolling()
+            .slice(0, 2)
+            .map((k) =>
+              status(k) === "Done"
+                ? [
+                    D(k).actual,
+                    D(k).note,
+                    ...db.h
+                      .filter((h) => h.date === k)
+                      .flatMap((h) => h.ex.map((e) => e[0])),
+                  ].join(" ")
+                : "",
+            )
+            .join(" "),
+          tom = status(plus(day, 1)),
+          next =
+            (tom === "Class"
+              ? W(plus(day, 1))?.text
+              : tom === "Gym"
+                ? "V-taper"
+                : "") || "",
+          press = /bench|jerk|dip|incline|push press|hspu/i,
+          pull = /chin.up|pulldown|pull.up|muscle.up/i,
+          delts = /lateral raise|jerk|hspu/i,
+          match = [pull, press, delts, /curl/i, /supported row/i, press],
+          short = min < 35;
+        if (
+          tired ||
+          min < 5 ||
+          (extra && (/v-taper/i.test(next) || /v-taper/i.test(recent)))
+        )
+          return {
+            reason:
+              "Skip the extra work. Keep the time for recovery and your next full session.",
+            items: [],
+          };
+        if (extra && (status(day) !== "Done" || !recent.trim()))
+          return {
+            reason:
+              "Log today’s class first so I can check for overlap. Add the main movements and any scaling in Log training.",
+            items: [],
+          };
+        if (
+          extra &&
+          !tired &&
+          min >= 10 &&
+          /muscle.up|bmu|gymnastic/i.test(focus) &&
+          !pull.test(recent + " " + next)
+        )
+          return {
+            reason:
+              "Only while fresh. Use a supervised practice block and finish before fatigue. Skip if you have already done pulling work.",
+            items: [[6, 1]],
+          };
+        if (
+          extra &&
+          min >= 10 &&
+          !/lateral raise/i.test(t) &&
+          !delts.test(recent + " " + next) &&
+          !press.test(recent)
+        )
+          return {
+            reason:
+              "Your optional side-delt work is still open this week. Use controlled reps without shrugging. Stop here if the class was demanding.",
+            items: [[2, 2]],
+          };
+        if (!extra && min >= 30 && min < 35)
+          return {
+            reason:
+              "Keep the four priority lifts. Use two sets each, or one where recent work overlaps. Allow time to warm up.",
+            items: [0, 1, 2, 4].map((j) => [j, match[j].test(recent) ? 1 : 2]),
+          };
+        let order = short
+          ? [0, 1, 2, 4, 3, 5]
+          : min < 45
+            ? [0, 1, 2, 4]
+            : [0, 1, 2, 3, 4, 5];
+        if (short)
+          order = order
+            .filter((j) => !match[j].test(recent + " " + next))
+            .sort((a, b) => Number(match[a].test(t)) - Number(match[b].test(t)))
+            .slice(0, min < 10 ? 1 : min < 20 ? 2 : 3);
+        let items = order.map((j) => [
+          j,
+          short
+            ? min < 15
+              ? 2
+              : min < 20
+                ? 2
+                : 3
+            : Math.max(1, lifts[j][1] - Number(match[j].test(recent))),
+        ]);
+        let reason = items.length
+          ? short
+            ? "Prioritise gaps in your recent work. Skip anything that feels fatigued."
+            : "Keep 1–3 reps in reserve. Add weight once all sets reach the top of the range with good form."
+          : "No clear gap today. Finish here.";
+        if (!recent.trim())
+          reason += " No class movements logged in the last two days.";
+        if (!short && items.some(([j, n]) => n < lifts[j][1]))
+          reason += " One set trimmed where the last two days overlap.";
+        return { items, reason };
+      }
+      function solo(min, extra = false, tired = false, focus = "") {
+        let lifts = getLifts(),
+          p = prescription(min, extra, tired, focus);
+        show(
+          extra ? "After class" : "Solo gym",
+          "<div class=row>" +
+            [5, 10, 15, 30, 45, 50]
+              .map((m) =>
+                btn(
+                  m + "m",
+                  "solo(" + m + "," + extra + ")",
+                  m === min ? "primary" : "soft",
+                ),
+              )
+              .join("") +
+            "</div><p>" +
+            esc(p.reason) +
+            "</p>" +
+            p.items
+              .map(([j, n]) => {
+                let [name, , rep, r, re] = lifts[j];
+                return (
+                  "<div class=item><b>" +
+                  esc(name) +
+                  "</b><p>" +
+                  n +
+                  " × " +
+                  esc(rep) +
+                  " · " +
+                  r +
+                  " s rest</p><small>" +
+                  esc(last(re)) +
+                  "</small></div>"
+                );
+              })
+              .join("") +
+            (extra && !p.items.length && p.reason.startsWith("Log")
+              ? btn("Log training", "logClass()", "primary")
+              : "") +
+            (p.items.length
+              ? "<div class=row><button id=record class=primary>Review & log</button>" +
+                btn("Feeling tired", "solo(" + min + "," + extra + ",true)") +
+                "</div>"
+              : "") +
+            "<p class=sub>Based on logged movements and plans. Add a missed class to improve the suggestion.</p>",
+        );
+        if ($("record"))
+          $("record").onclick = () =>
+            logClass(
+              p.items.map(([j, n]) => lifts[j][0] + " × " + n).join(", "),
+              extra ? "Accessories" : "Upper body · V-taper",
+            );
+      }
+      function logClass(note = "", actual = "") {
+        let d = D();
+        show(
+          "Training log",
+          "<small>" +
+            short(day) +
+            '</small><form id=logForm><label>Session<input id=actual required value="' +
+            esc(
+              actual ||
+                d.actual ||
+                (status(day) === "Gym" ? "Upper body · V-taper" : W()?.title) ||
+                "Gym",
+            ) +
+            '"></label><label>What you did, loads, scaling and effort<textarea id=note rows=4>' +
+            esc(note || d.note || "") +
+            "</textarea></label><button class=primary>Save as completed</button></form><p class=sub>Only log work you’ve done. Add any extras to the same day.</p>" +
+            btn("Add WurQ result", "wurq()"),
+        );
+        $("logForm").onsubmit = (e) => {
+          e.preventDefault();
+          let a = $("actual").value,
+            n = $("note").value,
+            append = actual && status(day) === "Done";
+          d.actual = append ? (d.actual || "Session") + " + " + a : a;
+          d.note = append ? [d.note, n].filter(Boolean).join(" · ") : n;
+          d.status = "Done";
+          delete d.train;
+          commit();
+        };
+      }
+      function wurq() {
+        show(
+          "WurQ",
+          '<p>One summary is enough. Include the result, load and anything you scaled.</p><input type=date id=wd value="' +
+            day +
+            '"><textarea id=wr rows=4 placeholder="Rounds, loads and pacing…"></textarea>' +
+            btn("Save result", "saveWu()", "primary") +
+            btn("Attach screenshot", "closeBox();$('image').click()") +
+            "<small>Screenshot analysis needs the optional AI connection. In local mode enter the key figures above.</small>",
+        );
+      }
+      function saveWu() {
+        let k = $("wd").value,
+          t = $("wr").value.trim();
+        if (!k || !t) return;
+        db.wu = db.wu.filter((x) => x.date !== k);
+        db.wu.unshift({ date: k, text: t });
+        D(k).status = "Done";
+        if (!D(k).actual) D(k).actual = W(k)?.title || "WurQ";
+        delete D(k).train;
+        day = k;
+        commit();
+      }
+      function parseWeek(v, k) {
+        let lines = v.trim().split(/\n/),
+          parts = [],
+          cur;
+        for (let l of lines) {
+          let m = l
+            .trim()
+            .match(
+              /^(?:#{1,3} *)?(?:(20\d\d-\d\d-\d\d)|(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday))\b(.*)/i,
+            );
+          if (m) {
+            let key =
+              m[1] ||
+              week(k)[
+                ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].indexOf(
+                  m[2].slice(0, 3).toLowerCase(),
+                )
+              ];
+            if (!date(key).getTime() || fmt(date(key)) !== key)
+              throw Error("Invalid date");
+            cur = { key, lines: [m[3].trim()] };
+            parts.push(cur);
+          } else if (cur) cur.lines.push(l);
+        }
+        if (!parts.length) parts = [{ key: k, lines }];
+        return parts
+          .map((p) => {
+            let text = p.lines.join("\n").trim(),
+              title =
+                p.lines
+                  .map((x) => x.replace(/^[#* :–-]+/, "").trim())
+                  .find(
+                    (x) => x && !/^WOD$|^CrossFit$|^Conditioning$/i.test(x),
+                  ) || "Class";
+            return {
+              key: p.key,
+              text,
+              title: title.slice(0, 48),
+              type: /^Conditioning/i.test(text) ? "Conditioning" : "CrossFit",
+              why: /bar muscle/i.test(text)
+                ? "A chance to practise your bar muscle-up technique."
+                : /dumbbell/i.test(text)
+                  ? "Check the prescribed effort before deciding on the heavier dumbbells."
+                  : /front squat|back squat|deadlift/i.test(text)
+                    ? "Review the strength block against your lower-body goals."
+                    : "Review the movements, loads and intended effort.",
+            };
+          })
+          .filter((x) => x.text);
+      }
+      function importW(edit = false) {
+        show(
+          "Import programming",
+          "<p>Paste one class for " +
+            short(day) +
+            ", or separate days with a weekday or YYYY-MM-DD on its own line. Week starts " +
+            short(mon(day)) +
+            '.</p><textarea id=raw rows=8 placeholder="Monday&#10;Bench press…&#10;Tuesday&#10;AMRAP…">' +
+            esc(edit ? W()?.text : "") +
+            '</textarea><button class=primary id=review>Review</button> <a target=_blank rel=noopener href="https://www.wodboard.com/programming">WodBoard</a><div id=result></div>',
+        );
+        $("review").onclick = () => {
+          try {
+            let a = parseWeek($("raw").value, day);
+            if (!a.length || new Set(a.map((w) => w.key)).size < a.length)
+              throw Error("Check for missing or duplicate dates");
+            $("result").innerHTML =
+              a
+                .map(
+                  (w) =>
+                    "<p>" +
+                    short(w.key) +
+                    " · " +
+                    esc(w.title) +
+                    (W(w.key) ? " (replace)" : "") +
+                    "</p>",
+                )
+                .join("") +
+              "<button id=store class=primary>Save programme</button>";
+            $("store").onclick = () => {
+              a.forEach((w) => (db.wods[w.key] = w));
+              day = a[0].key;
+              commit();
+            };
+          } catch (e) {
+            $("result").textContent = e.message;
+          }
+        };
+      }
+      function diary() {
+        show(
+          "Food diary",
+          "<small>" +
+            short(day) +
+            " · " +
+            tot().map(Math.round).join(" kcal · ") +
+            " g protein</small>" +
+            D()
+              .meals.map(
+                (m, i) =>
+                  '<div class="item spread"><div><b>' +
+                  esc(m.title) +
+                  "</b><small>" +
+                  (m.est ? "Estimated · " : "") +
+                  m.cal +
+                  " kcal · " +
+                  m.pro +
+                  " g</small></div>" +
+                  btn("Edit", "meal(" + i + ")") +
+                  "</div>",
+              )
+              .join("") +
+            "<p>" +
+            btn("Add food", "meal()", "primary") +
+            " " +
+            btn("Repeat yesterday", "repeat()") +
+            "</p>",
+        );
+      }
+      function repeat() {
+        let a = D(plus(day, -1)).meals;
+        show(
+          "Yesterday’s meals",
+          a.length
+            ? a
+                .map((m, i) => btn(esc(m.title), "copyMeal(" + i + ")"))
+                .join(" ")
+            : "No meals logged yesterday.",
+        );
+      }
+      function copyMeal(i) {
+        meal(-1, D(plus(day, -1)).meals[i]);
+      }
+      function meal(i = -1, m = D().meals[i] || {}) {
+        show(
+          i < 0 ? "Log food" : "Edit food",
+          "<small>" +
+            short(day) +
+            '</small><form id=mf><label>Food or meal<input id=mt required value="' +
+            esc(m.title) +
+            '"></label><div class=flex><label>Calories<input id=mc required type=number step=any min=0 value="' +
+            esc(m.cal) +
+            '"></label><label>Protein (g)<input id=mp required type=number min=0 step=any value="' +
+            esc(m.pro) +
+            '"></label></div><select id=est aria-label="Source"><option value=1>Estimate</option><option value=0 ' +
+            (m.est === false ? "selected" : "") +
+            ">Known values</option></select><button class=primary>Save meal</button> " +
+            (i >= 0
+              ? '<button type=button class=danger onclick="D().meals.splice(' +
+                i +
+                ',1);commit()">Remove</button>'
+              : "") +
+            "</form><p class=sub>Or type a meal into the conversation. Check estimated portions before saving. Only recognised ingredients are counted. </p><small>" +
+            esc(m.parts) +
+            "</small>",
+        );
+        $("mf").onsubmit = (e) => {
+          e.preventDefault();
+          let obj = {
+            title: $("mt").value,
+            cal: +$("mc").value,
+            pro: +$("mp").value,
+            est: !!+$("est").value,
+          };
+          D().meals.splice(i < 0 ? D().meals.length : i, i < 0 ? 0 : 1, obj);
+          commit();
+          say("Saved " + obj.title + ". " + left());
+        };
+      }
+      function left() {
+        return goal()
+          .map((x, i) => {
+            let n = Math.round(x - tot()[i]);
+            return (
+              Math.abs(n) +
+              (i ? " g protein" : " kcal") +
+              (n < 0 ? " above target" : " left")
+            );
+          })
+          .join(" · ");
+      }
+      function weight(n) {
+        show(
+          "Weigh in",
+          '<form id=wf><label>Date<input type=date id=when required value="' +
+            day +
+            '"></label><label>Bodyweight (kg)<input id=kg type=number step=.01 min=1 max=500 required value="' +
+            esc(n ?? db.weights[day]) +
+            '"></label><button class=primary>Save weight</button></form>',
+        );
+        $("wf").onsubmit = (e) => {
+          e.preventDefault();
+          db.weights[$("when").value] = +$("kg").value;
+          commit();
+          historyView();
+        };
+      }
+      function historyView() {
+        let keys = Object.keys(db.weights).sort().reverse(),
+          months = [...new Set(keys.map((k) => k.slice(0, 7)))],
+          avg = months.map((m) => {
+            let a = keys
+              .filter((k) => k.startsWith(m))
+              .map((k) => db.weights[k]);
+            return [m, a.length, a.reduce((x, y) => x + y, 0) / a.length];
+          });
+        let diff = avg.length > 1 ? avg[0][2] - avg[1][2] : 0;
+        show(
+          "Progress",
+          "<h3>Bodyweight</h3>" +
+            avg
+              .map(
+                ([m, n, w]) =>
+                  "<div class=item>" +
+                  m +
+                  " · " +
+                  w.toFixed(2) +
+                  " kg · " +
+                  n +
+                  " entries</div>",
+              )
+              .join("") +
+            "<p class=sub>" +
+            (avg.length < 2 || avg.slice(0, 2).some((a) => a[1] < 4)
+              ? "Waiting for two months with at least four weigh-ins each."
+              : "Change between logged months " +
+                diff.toFixed(2) +
+                " kg. " +
+                (Math.abs(diff) < 0.1
+                  ? "Review a possible 150 kcal increase if slow gain is your goal."
+                  : diff > 1
+                    ? "Review a possible 150 kcal reduction."
+                    : "Review against your maintenance or slow gain goal.")) +
+            "</p>" +
+            btn("Weigh in", "weight()") +
+            "<h3>Last seven days</h3>" +
+            rolling()
+              .map(
+                (k) =>
+                  "<div class=item><b>" +
+                  short(k) +
+                  " · " +
+                  esc(status(k) || "Unplanned") +
+                  "</b><small>" +
+                  esc(D(k).actual || W(k)?.title) +
+                  " " +
+                  esc(D(k).note) +
+                  '</small><div class=bar><div style="width:' +
+                  Math.min(
+                    100,
+                    (100 * tot(k)[0]) / db.targets[training(k) ? 0 : 1],
+                  ) +
+                  '%"></div></div><small>' +
+                  (D(k).meals.length
+                    ? tot(k).map(Math.round).join(" kcal · ") + " g protein"
+                    : "No food logged") +
+                  "</small></div>",
+              )
+              .join("") +
+            "<h3>Hevy</h3>" +
+            db.h
+              .map(
+                (w) =>
+                  "<details><summary>" +
+                  esc(w.date + " · " + w.title) +
+                  "</summary>" +
+                  w.ex
+                    .map(
+                      ([t, a]) =>
+                        "<p>" +
+                        esc(t) +
+                        "<small>" +
+                        esc(
+                          a
+                            .map(([x, y]) => (x ?? "–") + " kg × " + (y ?? "–"))
+                            .join(", "),
+                        ) +
+                        "</small></p>",
+                    )
+                    .join("") +
+                  "</details>",
+              )
+              .join("") +
+            "<h3>WurQ</h3>" +
+            db.wu
+              .map((w) => "<p>" + esc(w.date + " · " + w.text) + "</p>")
+              .join(""),
+        );
+      }
+      db.ai = false;
+      let apiReady = false,
+        provider = "",
+        model = "";
+      function coachSettings() {
+        const action = apiReady
+          ? btn(online ? "Turn AI off" : "Use paid API", "toggleAI()")
+          : "Connect to a server with an API key to use AI.";
+        return (
+          "<h3>Coaching</h3><p class=sub>When AI is on, your message, any attached photo, saved preferences and recent records go to OpenAI. API use is billed separately.</p>" +
+          action
+        );
+      }
+      function toggleAI() {
+        if (
+          !online &&
+          (!apiReady ||
+            !confirm(
+              "Use the separately billed OpenAI API for this browser session?",
+            ))
+        )
+          return;
+        online = !online;
+        db.ai = online;
+        provider = online ? "api" : "";
+        draw();
+        closeBox();
+      }
+      function settings() {
+        show(
+          "Settings & data",
+          "<p>Records are stored in this browser and synced when connected. Anyone with access to this browser profile can see them. Export a backup before changing devices or clearing site data.</p><p class=sub>Programme · " +
+            Object.keys(db.wods).length +
+            " imported days. Hevy · " +
+            db.h.length +
+            " workouts. WurQ · manual. Check the sync status at the top of Form.</p><div class=row>" +
+            btn("App requests", "requests()") +
+            btn("Coach memory", "notebook()") +
+            btn("Export data", "backup()") +
+            btn("Restore backup", "$('file').click()") +
+            (sync ? btn("Fetch Hevy", "refreshH()") : "") +
+            "</div>" +
+            coachSettings() +
+            '<p><a href="/source.tar.gz" download>Download Form source</a> · <a href="/LICENSE">AGPLv3</a></p><h3>Goals</h3><p>' +
+            esc(db.profile || base.profile) +
+            "</p><form id=tf>" +
+            ["Training kcal", "Rest kcal", "Daily protein (g)"]
+              .map(
+                (t, i) =>
+                  "<label>" +
+                  t +
+                  "<input id=g" +
+                  i +
+                  ' type=number min=1 required value="' +
+                  db.targets[i] +
+                  '"></label>',
+              )
+              .join("") +
+            "<button class=primary>Save targets</button></form>",
+        );
+      }
+      function backup() {
+        let payload;
+        try {
+          payload = fullBackup();
+        } catch {
+          return alert(
+            "A history page is unavailable. Keep this browser open.",
+          );
+        }
+        let a = document.createElement("a");
+        a.download = "Form-" + today() + ".json";
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(payload)], { type: "application/json" }),
+        );
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+      $("sheet").addEventListener("submit", (e) => {
+        if (e.target.id === "tf") {
+          e.preventDefault();
+          db.targets = [0, 1, 2].map((i) => +$("g" + i).value);
+          commit();
+        }
+      });
+      $("file").onchange = async (e) => {
+        try {
+          let v = JSON.parse(await e.target.files[0].text());
+          if (
+            v.template &&
+            (!Array.isArray(v.template) ||
+              v.template.length !== 7 ||
+              !v.template.every(
+                (x) =>
+                  Array.isArray(x) &&
+                  x.length === 4 &&
+                  typeof x[0] === "string" &&
+                  Number.isFinite(x[1]) &&
+                  typeof x[2] === "string" &&
+                  Number.isFinite(x[3]),
+              ))
+          )
+            throw Error();
+          if (
+            !v.days ||
+            !v.wods ||
+            !Array.isArray(v.h) ||
+            !v.wu ||
+            !v.weights ||
+            !Object.keys(v.weights).every(
+              (k) =>
+                /^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(v.weights[k]),
+            ) ||
+            !Array.isArray(v.chat) ||
+            !v.chat.every((m) => typeof m?.text === "string") ||
+            v.targets?.length !== 3 ||
+            !v.targets.every((x) => Number.isFinite(x) && x > 0) ||
+            !Object.values(v.days).every(
+              (d) =>
+                Array.isArray(d.meals) &&
+                d.meals.every(
+                  (m) => Number.isFinite(m.cal) && Number.isFinite(m.pro),
+                ),
+            )
+          )
+            throw Error();
+          if (confirm("Replace the current records with this Form backup?")) {
+            let old = db;
+            try {
+              db = v;
+              db.pages = [];
+              db.processed = v.processed === v.chat.length ? v.chat.length : 0;
+              prepare();
+              renderedChat = null;
+              db.template ??= defaultLifts.map((x) => x.slice(0, 4));
+              provider = "";
+              db.planOn = false;
+              online = false;
+              db.ai = false;
+              if (!persist()) throw Error();
+              changed();
+              draw();
+              closeBox();
+              for (const key of old.pages)
+                if (/^form-history-[a-z0-9-]+$/.test(key))
+                  localStorage.removeItem(key);
+            } catch {
+              db = old;
+              renderedChat = null;
+              commit();
+              throw Error();
+            }
+          }
+        } catch {
+          alert("Choose a valid Form backup.");
+        }
+        e.target.value = "";
+      };
+      const foods = [
+        ["eggs?", 78, 6.3],
+        ["(?:slices? (?:of )?)?(?:sourdough|toast|bread)", 110, 4],
+        ["butter", 72, 0],
+        ["flat white", 110, 6],
+        ["banana", 105, 1],
+        ["apple", 95, 0.5],
+        ["protein shake", 120, 24],
+        ["oats", 380, 13, true],
+        ["(?:greek )?yogh?urt", 75, 9, true],
+        ["(?:cooked )?chicken(?: breast)?", 165, 31, true],
+        ["(?:cooked )?rice", 130, 2.7, true],
+        ["salmon", 208, 20, true],
+        ["milk", 50, 3.5, true],
+        ["avocado", 160, 2, true],
+        ["peanut butter", 590, 25, true],
+      ];
+      function parseFood(text) {
+        let t = text
+          .toLowerCase()
+          .replace(
+            /\b(one|two|three|four|five|six|a|an)\b/g,
+            (x) =>
+              ({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 })[x] || 1,
+          )
+          .replace(/(\d+)\s+(poached|boiled|fried|scrambled) /g, "$1 ");
+        let c = t.match(/(\d+)\s*(?:kcal|calories|cals)/),
+          p = t.match(/(\d+(?:\.\d+)?)\s*g?\s*(?:protein|prot)\b/);
+        if (c && p) return { title: text, cal: +c[1], pro: +p[1], est: false };
+        let cal = 0,
+          pro = 0,
+          used = [];
+        for (let [name, a, b, grams] of [...foods].reverse()) {
+          let re = new RegExp(
+            "(?:([0-9.]+) *(g|ml)? *)?\\b(" + name + ")\\b",
+            "gi",
+          );
+          t = t.replace(re, (m, n, u, f) => {
+            let q = u ? +n / 100 : +n || 1;
+            if (!Number.isFinite(q) || q > 50) return m;
+            used.push((grams ? q * 100 + " g " : q + " × ") + f);
+            cal += a * q;
+            pro += b * q;
+            return " ";
+          });
+        }
+        return used.length
+          ? {
+              title: text,
+              cal: Math.round(cal),
+              pro: Math.round(pro),
+              est: true,
+              parts: used.join(", "),
+            }
+          : null;
+      }
+      function fix(t) {
+        let a = D().meals,
+          m = a.at(-1);
+        if (!m) return say("There’s no meal to correct on this date.");
+        if (/half/.test(t))
+          return meal(a.length - 1, {
+            ...m,
+            title: m.title + " (half)",
+            cal: m.cal / 2,
+            pro: m.pro / 2,
+          });
+        let match = t.match(/(one|two|three|\d+) (slice|egg)/i);
+        if (match) {
+          let title = m.title.replace(
+            /(one|two|three|\d+) (slice|egg)s?/gi,
+            (s, n, f) =>
+              f.toLowerCase() === match[2].toLowerCase()
+                ? match[1] + " " + f
+                : s,
+          );
+          let obj = parseFood(title);
+          if (obj && m.est && title !== m.title) return meal(a.length - 1, obj);
+        }
+        meal(a.length - 1);
+      }
+      function local(text) {
+        let t = text.toLowerCase(),
+          m = t.match(/(\d+)\s*(?:min|m\b)/),
+          n = t.match(
+            /(?:weigh\w*\s*(?:in|at)?\s*|^)(\d{2,3}(?:\.\d+)?)\s*(?:kg|$)/,
+          );
+        if (
+          n &&
+          !/bench|deadlift|squat|press|barbell|row|clean|snatch|pull|curl|lunge|jerk/.test(
+            t,
+          )
+        )
+          return weight(+n[1]);
+        if (/actually|only (?:had|one)|correction|edit last|half of/.test(t))
+          return fix(t);
+        if (/usual|repeat meal/.test(t)) {
+          let terms = t
+            .replace(/[^a-z ]/g, "")
+            .split(" ")
+            .filter(
+              (x) =>
+                x.length > 2 &&
+                ![
+                  "the",
+                  "same",
+                  "usual",
+                  "had",
+                  "repeat",
+                  "meal",
+                  "for",
+                  "please",
+                ].includes(x),
+            );
+          let opts = Object.keys(db.days)
+            .sort()
+            .reverse()
+            .flatMap((k) => D(k).meals)
+            .filter((m) =>
+              terms.every((t) => m.title.toLowerCase().includes(t)),
+            );
+          if (opts.length) return meal(-1, opts[0]);
+          return say(
+            "No matching meal saved yet. Log the food with a name such as “breakfast” so you can repeat it.",
+          );
+        }
+        if (/yesterday|same breakfast/.test(t)) {
+          let i = D(plus(day, -1)).meals.findIndex((x) =>
+            /breakfast/i.test(x.title),
+          );
+          if (i >= 0 && /breakfast/.test(t)) return copyMeal(i);
+          return repeat();
+        }
+        if (/how (much|many)|left|remaining|what can i eat/.test(t))
+          return say(left());
+        if (/plan.*week|this week|next week|which class/.test(t)) {
+          if (/next week/.test(t)) {
+            day = plus(day, 7);
+            draw();
+          }
+          return plan();
+        }
+        if (/progress|history/.test(t)) return historyView();
+        if (/wurq/.test(t)) return wurq();
+        if (
+          /after class|extra|solo|bmu|muscle.up|gym session|want to train|accessor|minutes? to spare/.test(
+            t,
+          ) ||
+          (m && !/amrap|rounds/.test(t))
+        )
+          return solo(
+            m ? Math.min(60, +m[1]) : /after|extra/.test(t) ? 15 : 50,
+            /after|extra|muscle.up|bmu/.test(t),
+            /tired|sore|fatigu|knackered/.test(t),
+            t,
+          );
+        if (/rest day|didn.t train/.test(t)) {
+          setDay("Rest");
+          return say("Rest day. " + left());
+        }
+        if (/finished|completed|i did|trained/.test(t)) return logClass(text);
+        if (/wod|class|what should i do|training today|scale/.test(t))
+          return W() ? detail() : importW();
+        let food = parseFood(text);
+        if (food) return meal(-1, food);
+        if (/ate|lunch|dinner|breakfast|food|snack/.test(t))
+          return meal(-1, { title: text });
+        say(
+          "I can’t interpret that in local mode. Try “45 min solo”, “plan this week”, “weighed 70 kg” or “lunch 620 kcal 40 g protein”. For broader coaching, see Settings.",
+        );
+      }
+      function clearPic() {
+        pic = "";
+        $("preview").hidden = true;
+        $("image").value = "";
+        $("photo").removeAttribute("src");
+      }
+      $("image").onchange = async (e) => {
+        let f = e.target.files[0];
+        if (!f) return;
+        if (!online || !db.ai) {
+          clearPic();
+          return say(
+            "Photo analysis is off. No image was uploaded. Enter the figures in Log food or WurQ, or enable the paid API in Settings.",
+          );
+        }
+        try {
+          let im = await createImageBitmap(f),
+            c = document.createElement("canvas"),
+            r = Math.min(1, 1900 / Math.max(im.width, im.height));
+          c.width = im.width * r;
+          c.height = im.height * r;
+          c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+          pic = c.toDataURL("image/jpeg", 0.86);
+          $("photo").src = pic;
+          $("preview").hidden = false;
+          im.close();
+        } catch {
+          say("Couldn’t read this file. Try a JPEG or a screenshot.");
+        }
+      };
+      function voice() {
+        let SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        $("msg").focus();
+        if (!SR || !window.isSecureContext)
+          return say(
+            "Use the microphone on your keyboard to dictate. Review the words before sending.",
+          );
+        if (
+          !confirm(
+            "Use browser dictation? Your browser may send audio to its speech service.",
+          )
+        )
+          return;
+        let r = new SR();
+        r.lang = "en-GB";
+        r.onresult = (e) => {
+          $("msg").value += e.results[0][0].transcript;
+          $("msg").oninput();
+        };
+        r.onerror = () => say("Use your keyboard microphone instead.");
+        r.onend = () => $("mic").classList.remove("selected");
+        $("mic").classList.add("selected");
+        r.start();
+      }
+      $("msg").oninput = () => {
+        $("msg").style.height = "auto";
+        $("msg").style.height = $("msg").scrollHeight + "px";
+      };
+      $("msg").onkeydown = (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          $("composer").requestSubmit();
+        }
+      };
+      async function refreshH() {
+        try {
+          let r = await fetch("/hevy");
+          if (!r.ok) throw Error(r.status);
+          let a = await r.json();
+          db.h = a.concat(
+            db.h.filter(
+              (x) => !a.some((y) => x.date === y.date && x.title === y.title),
+            ),
+          );
+          commit();
+          historyView();
+        } catch (e) {
+          alert(
+            (["401", "403"].includes(e.message)
+              ? "Check your Hevy key and Pro status."
+              : "Hevy unavailable.") + " Your records are unchanged.",
+          );
+        }
+      }
+      async function ask(text, image) {
+        let k = day,
+          summary = {
+            day,
+            ...contextNotes(),
+            profile: db.profile,
+            targets: goal(),
+            totals: tot(),
+            week: week(day).map((k) => [k, W(k), D(k)]),
+            recent: rolling().map((k) => [k, D(k)]),
+            hevy: db.h.slice(0, 4),
+            wurq: db.wu.slice(0, 3),
+            chat: db.chat.slice(-8).filter((m) => !m.local),
+          };
+        let r = await fetch("/coach", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ summary, text, image, provider, model }),
+        });
+        if (!r.ok) {
+          let info = await r.json().catch(() => null);
+          throw Error(info?.error || String(r.status));
+        }
+        let a = await r.json();
+        if (k !== day) {
+          say("Date changed. No records updated. " + a.reply);
+          return;
+        }
+        say(a.reply);
+        draft(a);
+      }
+      function draft(a) {
+        let rows = [],
+          m = a.meal,
+          valid =
+            m &&
+            Number.isFinite(m.cal) &&
+            Number.isFinite(m.pro) &&
+            m.cal >= 0 &&
+            m.pro >= 0;
+        if (valid)
+          rows.push(
+            "<h3>" +
+              (a.editLast ? "Correct last meal" : "Meal estimate") +
+              '</h3><label>Food<input required id=titleDraft value="' +
+              esc(m.title) +
+              '"></label><div class=flex><label>kcal<input type=number min=0 step=any required id=cDraft value="' +
+              m.cal +
+              '"></label><label>Protein (g)<input type=number min=0 step=any required id=pDraft value="' +
+              m.pro +
+              '"></label></div>',
+          );
+        if (Number.isFinite(a.weight) && a.weight > 0)
+          rows.push(
+            '<label>Weight (kg)<input id=wDraft type=number min=1 max=500 step=any value="' +
+              a.weight +
+              '"></label>',
+          );
+        if (typeof a.wurq === "string" && a.wurq)
+          rows.push(
+            "<label>WurQ summary (replaces this date’s result)<textarea id=uDraft rows=3>" +
+              esc(a.wurq) +
+              "</textarea></label>",
+          );
+        if (typeof a.log === "string" && a.log)
+          rows.push(
+            "<label>Completed work<textarea id=lDraft rows=3>" +
+              esc(a.log) +
+              "</textarea></label>",
+          );
+        if (!rows.length) return;
+        show(
+          "Review entries",
+          "<small>" +
+            short(day) +
+            "</small><form id=draftForm>" +
+            rows.join("") +
+            "<button class=primary>Save entries</button></form>",
+        );
+        $("draftForm").onsubmit = (e) => {
+          e.preventDefault();
+          let d = D();
+          if (valid) {
+            let ix =
+              a.editLast && d.meals.length
+                ? d.meals.length - 1
+                : d.meals.length;
+            d.meals.splice(ix, 1, {
+              title: $("titleDraft").value,
+              cal: +$("cDraft").value,
+              pro: +$("pDraft").value,
+              est: true,
+            });
+          }
+          if ($("wDraft")?.value) db.weights[day] = +$("wDraft").value;
+          if ($("uDraft")?.value) {
+            db.wu = db.wu.filter((x) => x.date !== day);
+            db.wu.unshift({ date: day, text: $("uDraft").value });
+          }
+          if ($("lDraft")?.value || $("uDraft")?.value) {
+            d.status = "Done";
+            delete d.train;
+            d.actual = d.actual || W()?.title || "Training";
+            d.note = [d.note, $("lDraft")?.value].filter(Boolean).join(" · ");
+          }
+          commit();
+          say("Saved for " + short(day) + ". " + left());
+        };
+      }
+      $("composer").onsubmit = async (e) => {
+        e.preventDefault();
+        if ($("send").disabled) return;
+        let text = $("msg").value.trim(),
+          image = pic;
+        if (!text && !image) return;
+        if (
+          image &&
+          /^(?:app change|app request|feature request|\/change|remember)\b/i.test(
+            text,
+          )
+        )
+          return alert(
+            "Remove the attachment first. Requests and memory notes use text only.",
+          );
+        if (!image && command(text)) {
+          $("msg").value = "";
+          $("msg").style.height = "auto";
+          return;
+        }
+        $("msg").value = "";
+        $("msg").style.height = "auto";
+        clearPic();
+        say(text || (image ? "Image attached" : ""), true);
+        if (!online || !db.ai) return local(text);
+        $("send").disabled = true;
+        $("mode").textContent = "Thinking…";
+        try {
+          await ask(text, image);
+        } catch (e) {
+          say(
+            ({
+              401: "Check your OpenAI key.",
+              403: "Access refused. Check your API permissions.",
+              429: "Request limit reached. Check usage or wait before retrying.",
+            }[e.message] ||
+              e.message ||
+              "Coach unavailable.") +
+              " Nothing logged. Switch to local mode in Settings.",
+          );
+          $("msg").value = text;
+        } finally {
+          $("send").disabled = false;
+          draw();
+        }
+      };
+      draw();
+      const cloud = $("cloud");
+      let busySync = false,
+        timer,
+        conflict = false,
+        revision = 0,
+        session = false;
+      function syncLabel(s) {
+        cloud.textContent = s;
+      }
+      function changed() {
+        if (!db.targets?.[0]) return;
+        revision++;
+        localStorage.setItem("form-dirty", "yes");
+        clearTimeout(timer);
+        if (session && !conflict) {
+          syncLabel("Pending");
+          timer = setTimeout(syncNow, 1800);
+        }
+      }
+      async function callCloud(path, method = "GET", body) {
+        const response = await fetch(path, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: body ? JSON.stringify(body) : undefined,
+          cache: "no-store",
+          signal: AbortSignal.timeout(35000),
+        });
+        const result = await response.json();
+        if (!response.ok)
+          throw Object.assign(Error(result.error || "Cannot sync."), {
+            status: response.status,
+          });
+        return result;
+      }
+      function cloudPanel() {
+        show(
+          "Server sync",
+          '<p><a href="/source.tar.gz" download>Source code</a> · <a href="/LICENSE">AGPLv3</a></p><p>' +
+            esc(cloud.textContent) +
+            "</p><p class=sub>Only connect on a private device. Form keeps a browser copy for offline use. Signing out stops sync and online services but leaves this copy here.</p>" +
+            (session
+              ? "<div class=row>" +
+                btn("Sync now", "syncNow()", "primary") +
+                btn("Export local copy", "backup()") +
+                btn("Disconnect", "disconnect()") +
+                "</div>" +
+                (conflict
+                  ? "<p>Both copies changed. Export your local copy before choosing. There is no automatic merge.</p>" +
+                    btn("Use server copy", "resolveCloud(false)") +
+                    btn("Use this device’s copy", "resolveCloud(true)")
+                  : "")
+              : "<form id=loginForm><label>Form access code<input id=access type=password required autocomplete=current-password></label><button class=primary>Connect</button></form>") +
+            "<p id=cloudError></p>",
+        );
+        if (!session)
+          $("loginForm").onsubmit = async (e) => {
+            e.preventDefault();
+            try {
+              await callCloud("/login", "POST", { code: $("access").value });
+              closeBox();
+              await startCloud();
+            } catch (e) {
+              if ($("cloudError")) $("cloudError").textContent = e.message;
+            }
+          };
+      }
+      async function disconnect() {
+        try {
+          await callCloud("/logout", "POST", {});
+          session = false;
+          provider = "";
+          apiReady = online = sync = db.ai = false;
+          syncLabel("Connect");
+          draw();
+          closeBox();
+        } catch {
+          alert("Unable to sign out. Reconnect and try again.");
+        }
+      }
+      function applyRemote(data) {
+        if (
+          !Array.isArray(data?.chat) ||
+          !Array.isArray(data?.targets) ||
+          !data.days ||
+          !data.weights ||
+          !data.wods ||
+          !Array.isArray(data.h) ||
+          !Array.isArray(data.wu)
+        )
+          throw Error("Invalid backup");
+        const old = db;
+        try {
+          db = { ...data, pages: [], ai: online, planOn: false };
+          prepare();
+          if (!persist()) throw Error("Storage full");
+          renderedChat = null;
+          draw();
+        } catch (e) {
+          db = old;
+          throw e;
+        }
+        for (const key of old.pages)
+          if (/^form-history-[a-z0-9-]+$/.test(key))
+            localStorage.removeItem(key);
+      }
+      async function resolveCloud(push) {
+        if (
+          !confirm(
+            push
+              ? "Replace the server file with this device’s records?"
+              : "Replace local records with the server file?",
+          )
+        )
+          return;
+        closeBox();
+        await syncNow(push ? "push" : "pull");
+      }
+      async function syncNow(choice = "auto") {
+        if (!session || busySync || !navigator.onLine || document.hidden) {
+          if (!navigator.onLine) syncLabel("Offline");
+          return;
+        }
+        if (choice === "auto" && conflict) {
+          syncLabel("Review sync");
+          return;
+        }
+        const id = revision;
+        busySync = true;
+        syncLabel("Syncing…");
+        try {
+          const remote = await callCloud("/records");
+          if (id !== revision || !session) return;
+          const previous = localStorage.getItem("form-version"),
+            dirty = localStorage.getItem("form-dirty") === "yes";
+          let tag = remote?.tag ?? null;
+          if (
+            choice === "auto" &&
+            ((dirty && tag !== previous) || (!remote && previous))
+          ) {
+            conflict = true;
+            syncLabel("Review sync");
+            return;
+          }
+          if (
+            choice === "pull" ||
+            (choice === "auto" &&
+              remote &&
+              !dirty &&
+              (!db.targets[0] || previous !== tag))
+          ) {
+            if (!remote) throw Error("Missing file");
+            if ($("modal").open || $("send").disabled) {
+              syncLabel("Pending");
+              return;
+            }
+            applyRemote(remote.data);
+          } else if (choice === "push" || dirty) {
+            if (!db.targets[0]) throw Error("No records");
+            const result = await callCloud("/records", "PUT", {
+              tag,
+              data: fullBackup(),
+            });
+            tag = result.tag;
+          } else if (!remote) {
+            syncLabel("Import records");
+            return;
+          }
+          localStorage.setItem("form-version", tag);
+          if (id === revision) localStorage.removeItem("form-dirty");
+          conflict = false;
+          syncLabel(id === revision ? "Synced" : "Pending");
+        } catch (e) {
+          if (e.status === 409) conflict = true;
+          if (e.status === 401) {
+            session = false;
+            apiReady = sync = db.ai = online = false;
+            provider = "";
+            draw();
+          }
+          syncLabel(
+            !session ? "Connect" : conflict ? "Review sync" : "Sync failed",
+          );
+        } finally {
+          busySync = false;
+          if (id !== revision && session && !conflict) {
+            clearTimeout(timer);
+            timer = setTimeout(syncNow, 1100);
+          }
+        }
+      }
+      async function startCloud() {
+        try {
+          const a = await callCloud("/capabilities");
+          session = true;
+          apiReady = !!a.coach;
+          sync = !!a.hevy;
+          draw();
+          await syncNow();
+        } catch {
+          syncLabel(navigator.onLine ? "Connect" : "Offline");
+        }
+      }
+      window.addEventListener("online", startCloud);
+      window.addEventListener("offline", () => syncLabel("Offline"));
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) startCloud();
+      });
+      setInterval(() => {
+        if (!document.hidden && session) syncNow();
+      }, 120000);
+      if ("serviceWorker" in navigator)
+        navigator.serviceWorker
+          .register("/sw.js")
+          .catch(() => warn("Offline installation unavailable."));
+      startCloud();
+    </script>
+  </body>
+</html>

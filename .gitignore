@@ -1,0 +1,11 @@
+.env*
+*.env
+*.enc
+config.json
+data/
+*.tar.gz
+*.zip
+.cloudron*
+*.pem
+node_modules/
+.DS_Store

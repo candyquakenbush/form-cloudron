@@ -1,0 +1,16 @@
+{
+  "id": "app.form.fitness",
+  "title": "Form",
+  "version": "0.1.0",
+  "manifestVersion": 2,
+  "minBoxVersion": "10.0.0",
+  "description": "file://DESCRIPTION.md",
+  "tagline": "Personal workout diary, nutrition log and optional AI coach",
+  "healthCheckPath": "/healthz",
+  "httpPort": 3000,
+  "icon": "logo.png",
+  "addons": {"localstorage": {}},
+  "postInstallMessage": "file://POSTINSTALL.md",
+  "changelog": "file://CHANGELOG",
+  "tags": ["fitness","workouts","nutrition"]
+}
