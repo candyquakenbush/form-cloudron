@@ -1,13 +1,14 @@
 {
   "name": "form-cloudron",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
+  "type": "module",
   "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "test": "node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs && node providers-test.mjs",
+    "test": "node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs && node providers-test.mjs && node wodboard-test.mjs",
     "start": "node boot.mjs"
   }
 }

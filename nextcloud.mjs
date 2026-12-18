@@ -12,11 +12,14 @@ function fail(status, message) {
 }
 const checkTag = (tag) =>
   typeof tag === "string" && /^"[^"\r\n]{1,200}"$/.test(tag);
-export function storage(env, remote = fetch) {
+export function storage(env, remote = fetch, programme = false) {
   const key = env.FORM_KEY;
   if (!/^[a-f0-9]{64}$/i.test(key || ""))
     throw Error("Check the encryption key.");
-  const secret = Buffer.from(key, "hex");
+  const bytes = Buffer.from(key, "hex");
+  const secret = programme
+    ? createHash("sha256").update("form-programme-v1").update(bytes).digest()
+    : bytes;
   function seal(json) {
     const iv = randomBytes(12),
       cipher = createCipheriv("aes-256-gcm", secret, iv);
@@ -42,8 +45,11 @@ export function storage(env, remote = fetch) {
     }
   }
 
-  if (!env.NEXTCLOUD_URL) {
-    const path = join(env.FORM_DATA_DIR, "form-v1.enc");
+  if (programme || !env.NEXTCLOUD_URL) {
+    const path = join(
+      env.FORM_DATA_DIR,
+      programme ? "wodboard.enc" : "form-v1.enc",
+    );
     const version = (bytes) =>
       '"' + createHash("sha256").update(bytes).digest("hex") + '"';
     async function readLocal() {
@@ -57,10 +63,12 @@ export function storage(env, remote = fetch) {
     }
     async function writeLocal(data, tag) {
       if (
-        !Array.isArray(data?.chat) ||
-        !data.days ||
-        data.targets?.length !== 3 ||
-        !data.targets.every((x) => Number.isFinite(x) && x > 0)
+        programme
+          ? !data?.programme
+          : !Array.isArray(data?.chat) ||
+            !data.days ||
+            data.targets?.length !== 3 ||
+            !data.targets.every((x) => Number.isFinite(x) && x > 0)
       )
         fail(400, "Import your records first.");
       if (((await readLocal())?.tag ?? null) !== tag)

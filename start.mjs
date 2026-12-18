@@ -16,6 +16,11 @@ if (
   throw Error("Set HTTPS origin and a random 32+ character access code.");
 const api = handler(),
   store = storage(env);
+const feed = storage(env, fetch, true),
+  uploadKey = createHmac("sha256", env.FORM_ACCESS)
+    .update("wodboard-write-v1:" + origin)
+    .digest("hex");
+let uploads = Promise.resolve();
 const hash = (s) => createHash("sha256").update(s).digest();
 const equal = (a, b) => timingSafeEqual(hash(a), hash(b));
 const sign = (expires) =>
@@ -87,6 +92,50 @@ export const server = createServer(async (req, res) => {
       });
       return res.end(bytes);
     }
+    if (path === "/wodboard" && req.method === "POST") {
+      if (
+        req.headers.host !== new URL(origin).host ||
+        req.headers["content-type"] !== "application/json" ||
+        !equal(req.headers.authorization || "", "Bearer " + uploadKey)
+      )
+        return send(403, {});
+      const days = await json(200000)
+        .then((x) => x?.days)
+        .catch(() => null);
+      if (!Array.isArray(days) || !days.length || days.length > 7)
+        return send(400, {});
+      const additions = {};
+      for (const d of days) {
+        if (
+          typeof d?.key !== "string" ||
+          !/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(d.key) ||
+          !(Math.abs(Date.parse(d.key) - Date.now()) < 9 * 86400000) ||
+          new Date(d.key).toISOString().slice(0, 10) !== d.key ||
+          additions[d.key] ||
+          typeof d.text !== "string" ||
+          !d.text.trim() ||
+          d.text.length > 20000 ||
+          typeof d.type !== "string" ||
+          !d.type.trim() ||
+          d.type.length > 100
+        )
+          return send(400, {});
+        additions[d.key] = { type: d.type, text: d.text };
+      }
+      const pending = uploads.then(async () => {
+        const prev = await feed.read();
+        const programme = { ...prev?.data.programme, ...additions };
+        for (const k of Object.keys(programme))
+          if (Date.parse(k) < Date.now() - 28 * 86400000) delete programme[k];
+        await feed.write(
+          { programme, updated: Date.now(), count: days.length },
+          prev?.tag ?? null,
+        );
+      });
+      uploads = pending.catch(() => {});
+      await pending;
+      return send(200, { accepted: days.length });
+    }
     if (
       req.headers.host !== new URL(origin).host ||
       req.headers["sec-fetch-site"] === "cross-site" ||
@@ -120,6 +169,10 @@ export const server = createServer(async (req, res) => {
       expiry = Number(token.split(".")[0]);
     if (!expiry || expiry <= Date.now() || !equal(token, sign(expiry)))
       return send(401, { error: "Connect to Form again." });
+    if (path === "/wodboard/pair" && req.method === "POST")
+      return send(200, { uploadKey });
+    if (path === "/wodboard" && req.method === "GET")
+      return send(200, (await feed.read())?.data || { programme: {} });
     if (path === "/logout" && req.method === "POST") {
       cookie("", 0);
       return send(200, {});

@@ -30,3 +30,11 @@ public/*
 
 !providers.mjs
 !providers-test.mjs
+!wodboard-test.mjs
+!extension/
+extension/*
+!extension/manifest.json
+!extension/week.mjs
+!extension/worker.js
+!extension/popup.html
+!extension/popup.js

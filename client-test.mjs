@@ -103,3 +103,10 @@ chooseAI(true);assert(!online);assert(!db.ai)
 console.log(
   "Provider selection, declined consent, switching and local mode passed",
 );
+a(`
+applyProgramme({programme:{"2030-01-01":{type:"CrossFit",text:"WOD\\nDeadlift"}},updated:1,count:1})
+assert.equal(W("2030-01-01").title,"Deadlift")
+db.wods["2030-01-01"]={title:"My edit"}
+applyProgramme({programme:{"2030-01-01":{type:"CrossFit",text:"WOD\\nSquat"}},updated:2,count:1})
+assert.equal(W("2030-01-01").title,"My edit")
+`);

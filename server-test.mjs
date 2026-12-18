@@ -2,6 +2,11 @@
 import { request } from "node:http";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const directory = mkdtempSync(join(tmpdir(), "form-feed-"));
+process.env.FORM_DATA_DIR = directory;
 const access = randomBytes(32).toString("hex");
 Object.assign(process.env, {
   FORM_ORIGIN: "https://form.example.invalid",
@@ -19,7 +24,13 @@ if (!server.listening)
   await new Promise((ok, fail) =>
     server.once("listening", ok).once("error", fail),
   );
-function test(path, body, cookie = "", origin = process.env.FORM_ORIGIN) {
+function test(
+  path,
+  body,
+  cookie = "",
+  origin = process.env.FORM_ORIGIN,
+  authorization = "",
+) {
   return new Promise((resolve, reject) => {
     const r = request(
       {
@@ -31,13 +42,15 @@ function test(path, body, cookie = "", origin = process.env.FORM_ORIGIN) {
           host: "form.example.invalid",
           origin,
           cookie,
+          authorization,
           "content-type": "application/json",
         },
       },
       (res) => {
-        res.resume();
+        let raw = "";
+        res.on("data", (x) => (raw += x));
         res.on("end", () =>
-          resolve([res.statusCode, res.headers["set-cookie"]?.[0]]),
+          resolve([res.statusCode, res.headers["set-cookie"]?.[0], raw]),
         );
       },
     );
@@ -71,7 +84,32 @@ try {
     (await test("/capabilities", null, cookie.replace("=", "=1")))[0],
     401,
   );
+  assert.equal((await test("/wodboard/pair", {}))[0], 401);
+  const key =
+    "Bearer " +
+    JSON.parse((await test("/wodboard/pair", {}, cookie))[2]).uploadKey;
+  const put = (days) =>
+    test("/wodboard", { days }, "", "chrome-extension://example", key);
+  const day = (i) => ({
+    key: new Date(Date.now() + 86400000 * i).toISOString().slice(0, 10),
+    type: "Class",
+    text: "First",
+    secret: "omit",
+  });
+  assert.equal((await test("/wodboard", {}, cookie))[0], 403);
+  assert.equal(
+    (await test("/wodboard", null, "", process.env.FORM_ORIGIN, key))[0],
+    401,
+  );
+  assert.equal((await put([day(40)]))[0], 400);
+  assert.equal((await put([day(0), day(1)]))[0], 200);
+  assert.equal((await put([{ ...day(0), text: "Revised" }]))[0], 200);
+  const feed = JSON.parse((await test("/wodboard", null, cookie))[2]).programme;
+  assert.equal(feed[day(0).key].text, "Revised");
+  assert.equal(feed[day(1).key].text, "First");
+  assert(!JSON.stringify(feed).includes("omit"));
   console.log("Sign-in, restricted endpoints and public app shell passed");
 } finally {
   server.close();
+  rmSync(directory, { recursive: true });
 }

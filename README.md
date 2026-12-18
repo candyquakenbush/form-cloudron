@@ -11,7 +11,7 @@ Use Cloudron 10 or later with the Cloudron CLI and a Docker registry accessible 
 ```sh
 cloudron login my.example.org
 docker login registry.example.org
-IMAGE=registry.example.org/apps/form:0.2.0
+IMAGE=registry.example.org/apps/form:0.3.0
 docker build -t "$IMAGE" .
 docker push "$IMAGE"
 cloudron install --image "$IMAGE" --location form.example.org
@@ -88,3 +88,17 @@ Use Node 24 and a POSIX shell. There are no third-party runtime packages. Run `n
 ## Licence
 
 GNU Affero General Public License version 3 only (SPDX identifier AGPL-3.0-only). See [LICENSE](LICENSE). The software comes without warranty. The app offers the source of the installed version in Settings and at /source.tar.gz. When adding files, update source.sh and .dockerignore so that the archive includes all corresponding source and build instructions.
+
+## Automatic WodBoard programming
+
+1. Install or update the Cloudron app to 0.3.0 or later. No extra server settings are needed.
+2. In a desktop Chrome profile, sign in to https://www.wodboard.com/programming. Check which class appears when you open a fresh programming tab. The reader expects the UK date picker and one default class.
+3. Keep the extension folder on that computer. In chrome://extensions enable Developer mode, choose **Load unpacked** and select the folder containing manifest.json.
+4. Sign in to Form in the same Chrome profile. Open the Form · WodBoard extension from the Extensions menu. Verify the displayed Form address and enter the class label exactly as shown on WodBoard. Choose **Pair and import** and grant access to your Form site.
+5. Check the extension status and compare the first week with WodBoard. Form shows the latest successful upload under **Settings & data**. Each connected device checks when opened and every two minutes while visible.
+
+The extension opens a background programming tab and uses the calendar. Leave the tab in the background. Sunday targets the coming Monday to Sunday in UK time. Other days target the current week. Chrome checks whether an import is due every half hour and at startup. A full week is refreshed after four hours on Sunday or 24 hours otherwise. Partial weeks retry after one hour on Sunday or four hours otherwise. Failures retry after an hour. A sleeping computer catches up after waking. If Chrome is closed, reopen it. An exclamation mark means check the extension, sign back in if needed and choose **Check now**. Changes to the WodBoard page may require a reader update.
+
+Only dates, class labels and workout text are sent to Form. No booking or result changes are made. Missing days preserve earlier uploads, so check cancellations directly. Manual entries take priority. The recent feed is encrypted separately in /app/data/wodboard.enc even when using Nextcloud. Uploads prune days older than four weeks. Each device caches the feed locally outside diary exports. Programme text can be included in coaching requests when you use AI.
+
+Chrome stores a write-only key locally. **Disconnect** stops checks and clears the extension settings. To invalidate a lost key, change the Form access code and restart Form, then pair again. This also signs out existing sessions.

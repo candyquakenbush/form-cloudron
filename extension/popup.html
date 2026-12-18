@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8" /><title>Form · WodBoard</title>
+<style>
+  body {
+    width: 290px;
+    padding: 14px;
+    background: #faf6ef;
+    color: #183a33;
+    font: 14px/1.5 system-ui;
+  }
+  input,
+  button {
+    padding: 9px;
+    border: 1px solid #497166;
+    border-radius: 8px;
+    margin: 4px 0;
+  }
+  button {
+    background: #174a40;
+    color: white;
+    cursor: pointer;
+  }
+  p {
+    overflow-wrap: anywhere;
+  }
+</style>
+<h2>Form · WodBoard</h2>
+<section id="setup">
+  <p>
+    Sign in to WodBoard in Chrome, then open this menu on your signed-in Form
+    page. Check the destination before pairing.
+  </p>
+  <p id="site"></p>
+  <label
+    >Class shown on WodBoard <input id="kind" value="CrossFit" maxlength="100"
+  /></label>
+  <button id="pair">Pair and import</button>
+</section>
+<section id="paired" hidden>
+  <p id="destination"></p>
+  <button id="run">Check now</button> <button id="off">Disconnect</button>
+</section>
+<p id="status" role="status"></p>
+<script type="module" src="popup.js"></script>

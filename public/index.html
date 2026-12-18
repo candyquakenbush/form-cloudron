@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
+  <meta charset="utf-8" />
+  <meta name="form-programme" content="1" /><meta
     name="viewport"
     content="width=device-width, initial-scale=1, viewport-fit=cover"
   /><link rel="manifest" href="/app.webmanifest" /><link
@@ -1772,8 +1773,38 @@
         draw(true);
         return true;
       }
+      let programme = {},
+        lastUpload = 0,
+        uploadCount = 0;
+      function applyProgramme(feed) {
+        if (!feed?.programme || !feed.updated || feed.updated <= lastUpload)
+          return;
+        programme = Object.fromEntries(
+          Object.entries(feed.programme).map(([key, w]) => [
+            key,
+            {
+              ...describeWod({ key, lines: [w.type, ...w.text.split("\n")] }),
+              type: w.type,
+            },
+          ]),
+        );
+        lastUpload = feed.updated;
+        uploadCount = feed.count;
+      }
+      try {
+        applyProgramme(JSON.parse(localStorage.getItem("form-programme")));
+      } catch {}
+      async function refreshProgramme() {
+        try {
+          const feed = await callCloud("/wodboard");
+          if (!session || !feed?.updated || feed.updated <= lastUpload) return;
+          applyProgramme(feed);
+          draw();
+          localStorage.setItem("form-programme", JSON.stringify(feed));
+        } catch {}
+      }
       const D = (k = day) => (db.days[k] ??= { meals: [] }),
-        W = (k = day) => db.wods[k],
+        W = (k = day) => db.wods[k] || programme[k],
         status = (k) =>
           D(k).status ||
           (db.h.some((w) => w.date === k) || db.wu.some((w) => w.date === k)
@@ -2533,30 +2564,28 @@
           } else if (cur) cur.lines.push(l);
         }
         if (!parts.length) parts = [{ key: k, lines }];
-        return parts
-          .map((p) => {
-            let text = p.lines.join("\n").trim(),
-              title =
-                p.lines
-                  .map((x) => x.replace(/^[#* :–-]+/, "").trim())
-                  .find(
-                    (x) => x && !/^WOD$|^CrossFit$|^Conditioning$/i.test(x),
-                  ) || "Class";
-            return {
-              key: p.key,
-              text,
-              title: title.slice(0, 48),
-              type: /^Conditioning/i.test(text) ? "Conditioning" : "CrossFit",
-              why: /bar muscle/i.test(text)
-                ? "A chance to practise your bar muscle-up technique."
-                : /dumbbell/i.test(text)
-                  ? "Check the prescribed effort before deciding on the heavier dumbbells."
-                  : /front squat|back squat|deadlift/i.test(text)
-                    ? "Review the strength block against your lower-body goals."
-                    : "Review the movements, loads and intended effort.",
-            };
-          })
-          .filter((x) => x.text);
+        return parts.map(describeWod).filter((x) => x.text);
+      }
+      function describeWod(p) {
+        let text = p.lines.join("\n").trim(),
+          title =
+            p.lines
+              .map((x) => x.replace(/^[#* :–-]+/, "").trim())
+              .find((x) => x && !/^WOD$|^CrossFit$|^Conditioning$/i.test(x)) ||
+            "Class";
+        return {
+          key: p.key,
+          text,
+          title: title.slice(0, 48),
+          type: /^Conditioning/i.test(text) ? "Conditioning" : "CrossFit",
+          why: /bar muscle/i.test(text)
+            ? "A chance to practise your bar muscle-up technique."
+            : /dumbbell/i.test(text)
+              ? "Check the prescribed effort before deciding on the heavier dumbbells."
+              : /front squat|back squat|deadlift/i.test(text)
+                ? "Review the strength block against your lower-body goals."
+                : "Review the movements, loads and intended effort.",
+        };
       }
       function importW(edit = false) {
         show(
@@ -2875,7 +2904,7 @@
         show(
           "Settings & data",
           "<p>Records are stored in this browser and synced when connected. Anyone with access to this browser profile can see them. Export a backup before changing devices or clearing site data.</p><p class=sub>Programme · " +
-            Object.keys(db.wods).length +
+            Object.keys({ ...programme, ...db.wods }).length +
             " imported days. Hevy · " +
             db.h.length +
             " workouts. WurQ · manual. Check the sync status at the top of Form.</p><div class=row>" +
@@ -2885,6 +2914,15 @@
             btn("Restore backup", "$('file').click()") +
             (sync ? btn("Fetch Hevy", "refreshH()") : "") +
             "</div>" +
+            "<h3>WodBoard</h3><p>" +
+            (lastUpload
+              ? "Last upload · " +
+                esc(new Date(lastUpload).toLocaleString("en-GB")) +
+                " · " +
+                uploadCount +
+                " days received."
+              : "No automatic uploads yet. Pair the Form extension in Chrome on your Mac.") +
+            " Manual entries take priority.</p>" +
             coachSettings() +
             '<p><a href="/source.tar.gz" download>Download Form source</a> · <a href="/LICENSE">AGPLv3</a></p><h3>Goals</h3><p>' +
             esc(db.profile || base.profile) +
@@ -3625,7 +3663,7 @@
           }
           sync = !!a.hevy;
           draw();
-          await syncNow();
+          await Promise.all([syncNow(), refreshProgramme()]);
         } catch {
           syncLabel(navigator.onLine ? "Connect" : "Offline");
         }
@@ -3636,7 +3674,10 @@
         if (!document.hidden) startCloud();
       });
       setInterval(() => {
-        if (!document.hidden && session) syncNow();
+        if (!document.hidden && session) {
+          syncNow();
+          refreshProgramme();
+        }
       }, 120000);
       if ("serviceWorker" in navigator)
         navigator.serviceWorker
