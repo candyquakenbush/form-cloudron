@@ -143,3 +143,35 @@ for (const url of [
 console.log(
   "Five provider routes, model checks, photos, no fallback and error redaction passed",
 );
+response = "ok";
+calls.length = 0;
+const routerOnly = handler(
+  {
+    OPENROUTER_API_KEY: "test-only",
+    OPENROUTER_MODEL: "example/vision",
+    OPENROUTER_IMAGES: "true",
+  },
+  mock,
+);
+const available = (await run(null, {}, routerOnly)).value;
+assert.deepEqual(
+  available.providers.map((p) => p.id),
+  ["openrouter"],
+);
+assert.equal((await run("api", {}, routerOnly)).status, 400);
+for (const attachment of [null, image]) {
+  const answer = await run("openrouter", { image: attachment }, routerOnly);
+  assert.equal(answer.status, 200);
+  assert.equal(answer.value.meal.title, "Toast");
+  assert.equal(answer.value.wurq, "test");
+}
+assert.equal(calls.length, 2);
+assert(
+  calls.every(
+    (c) =>
+      c.url === "https://openrouter.ai/api/v1/chat/completions" &&
+      c.body.model === "example/vision",
+  ),
+);
+assert.equal(calls[1].body.messages[1].content[1].image_url.url, image);
+console.log("OpenRouter alone, text and image requests passed");

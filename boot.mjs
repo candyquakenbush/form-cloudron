@@ -5,6 +5,7 @@ import { join } from "node:path";
 const env = process.env,
   dir = env.FORM_DATA_DIR || "/app/data";
 const optional = [
+  "OPENAI_API_KEY",
   "OPENAI_MODEL",
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_MODEL",
@@ -30,7 +31,6 @@ try {
         NEXTCLOUD_URL: "",
         SHARE_TOKEN: "",
         SHARE_PASSWORD: "",
-        OPENAI_API_KEY: "",
         ...Object.fromEntries(optional.map((k) => [k, ""])),
         HEVY_API_KEY: "",
       },
@@ -58,7 +58,6 @@ for (const name of [
   "NEXTCLOUD_URL",
   "SHARE_TOKEN",
   "SHARE_PASSWORD",
-  "OPENAI_API_KEY",
   "HEVY_API_KEY",
 ]) {
   if (typeof config[name] !== "string")

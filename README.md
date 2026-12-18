@@ -50,7 +50,7 @@ Leave all three blank for local storage. Changing storage does not migrate data.
 
 ## AI providers
 
-In Cloudron File Manager edit `/app/data/config.json` and restart Form. Keep existing settings, especially FORM_ACCESS and FORM_KEY. Add only the new fields you use. Leave OPENAI_API_KEY as an empty string if using another service exclusively. Existing OpenAI installations work without changes.
+In Cloudron File Manager edit `/app/data/config.json` and restart Form. Keep existing settings, especially FORM_ACCESS and FORM_KEY. Add only the new fields you use. If you only use OpenRouter, omit OPENAI_API_KEY or leave it empty. Existing OpenAI installations work without changes.
 
 | Service | Server settings | Model if omitted |
 | --- | --- | --- |
@@ -60,14 +60,19 @@ In Cloudron File Manager edit `/app/data/config.json` and restart Form. Keep exi
 | OpenRouter | OPENROUTER_API_KEY, OPENROUTER_MODEL | Required, use a provider/model ID |
 | Other Chat Completions API | COMPATIBLE_URL, COMPATIBLE_API_KEY, COMPATIBLE_MODEL | Required |
 
-For example, add the following fields inside the existing JSON object to offer Claude and Gemini. Replace the placeholders privately. Keys are server secrets. Never commit this file or paste keys into the chat.
+### OpenRouter only
+
+Add these fields to the existing configuration object. Replace the placeholders privately with an OpenRouter key and the exact model ID from [OpenRouter](https://openrouter.ai/models). Use an image-capable model for photos and WurQ screenshots. For text-only use, set OPENROUTER_IMAGES to false.
 
 ```json
 {
-  "ANTHROPIC_API_KEY": "<your Anthropic key>",
-  "GEMINI_API_KEY": "<your Gemini key>"
+  "OPENROUTER_API_KEY": "<your OpenRouter key>",
+  "OPENROUTER_MODEL": "<provider/model>",
+  "OPENROUTER_IMAGES": true
 }
 ```
+
+Keep the other existing settings. Never commit your configuration file or paste a key into chat. Restart Form and refresh the app.
 
 Choose **Connect** and then **Settings → AI coaching**. Select a service, review the model and confirm. Only configured providers appear. The selection lasts until you turn it off, disconnect or reload. Switching clears any pending photo. Local logging works without an AI service.
 
