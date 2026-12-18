@@ -110,3 +110,19 @@ db.wods["2030-01-01"]={title:"My edit"}
 applyProgramme({programme:{"2030-01-01":{type:"CrossFit",text:"WOD\\nSquat"}},updated:2,count:1})
 assert.equal(W("2030-01-01").title,"My edit")
 `);
+const phone = device();
+phone(`
+assert($('brief').innerHTML.includes("Connect"))
+window.matchMedia=()=>({matches:true})
+openMenu();assert($('sheet').innerHTML.includes("Import records"))
+shortcuts();assert($('sheet').innerHTML.includes("Attach photo"));assert($('sheet').innerHTML.includes("15 min extra"))
+assert.equal(($('sheet').innerHTML.match(/<button/g)||[]).length,7)
+db.targets=[2400,2000,120];D().train=true;D().meals=[{cal:400,pro:30}]
+draw();assert($('brief').innerHTML.includes("2000 kcal left"));assert($('brief').innerHTML.includes("90 g protein left"))
+$('msg').value="Draft message";openBrief();assert.equal($('workspace').className,'review')
+changeView();assert.equal($('workspace').className,'');assert.equal($('msg').value,'Draft message')
+syncLabel("Review sync");assert($('brief').innerHTML.includes('Review'))
+`);
+console.log(
+  "Phone setup, shortcuts, daily totals, draft retention and conflict alert passed",
+);

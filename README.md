@@ -11,7 +11,7 @@ Use Cloudron 10 or later with the Cloudron CLI and a Docker registry accessible 
 ```sh
 cloudron login my.example.org
 docker login registry.example.org
-IMAGE=registry.example.org/apps/form:0.3.0
+IMAGE=registry.example.org/apps/form:0.3.1
 docker build -t "$IMAGE" .
 docker push "$IMAGE"
 cloudron install --image "$IMAGE" --location form.example.org

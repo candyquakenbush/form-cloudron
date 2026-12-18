@@ -1247,6 +1247,316 @@
       text-overflow: ellipsis;
       overflow: hidden;
     }
+    .phoneOnly {
+      display: none;
+    }
+    @media (max-width: 900px) {
+      body {
+        background: #fffbf3;
+        height: var(--visible-height, 100dvh);
+      }
+      header {
+        padding-top: env(safe-area-inset-top);
+        border: 0;
+        background: transparent;
+      }
+      header > div {
+        width: calc(100% - 24px);
+        height: 58px;
+        gap: 4px;
+      }
+      header #cloud,
+      header > div > button:not(.phoneOnly):not(#gear),
+      .feed > .spread,
+      .quick,
+      #cam,
+      #welcome {
+        display: none;
+      }
+      .brand {
+        font-size: 25px;
+        gap: 5px;
+      }
+      .brand svg {
+        display: block;
+        width: 29px;
+        height: 29px;
+      }
+      .phoneOnly {
+        display: flex;
+        align-items: center;
+      }
+      header button,
+      #gear {
+        font-size: 15px;
+        min-height: 44px;
+        padding: 8px;
+      }
+      #gear {
+        width: 44px;
+        justify-content: center;
+      }
+      #phoneMode {
+        font-size: 12px;
+        font-weight: 500;
+        color: #634c7a;
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 5px;
+        min-width: 0;
+      }
+      #switchView {
+        margin-left: auto;
+        flex: none;
+        gap: 4px;
+      }
+      #switchView svg {
+        width: 16px;
+        height: 16px;
+      }
+      body main,
+      body main:has(.feed:focus-within) {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        padding: 0;
+        gap: 0;
+      }
+      main .dashboard,
+      body main:has(.feed:focus-within) .dashboard {
+        display: none;
+      }
+      main.review .dashboard {
+        display: block;
+        flex: 1;
+        padding: 6px 14px calc(22px + env(safe-area-inset-bottom));
+      }
+      main.review .feed {
+        display: none;
+      }
+      .feed {
+        flex: 1;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        border-radius: 0;
+        position: relative;
+      }
+      #brief {
+        margin: 0 14px 5px;
+        padding: 11px 14px;
+        border-radius: 16px;
+        background: #f1ebfa;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 14px;
+        text-align: left;
+        min-height: 46px;
+      }
+      #brief span {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      #brief small {
+        display: block;
+        color: #5b5266;
+        font-size: 13px;
+        font-weight: 400;
+      }
+      #brief b {
+        flex: none;
+        font-weight: 600;
+      }
+      #brief.ready {
+        background: #f2eddf;
+      }
+      #chat {
+        padding: 4px 17px 12px;
+      }
+      .bubble {
+        font-size: 16px;
+        line-height: 1.5;
+        max-width: 100%;
+        margin: 16px 0;
+        padding: 0;
+        background: transparent;
+        border: 0;
+      }
+      .bubble.mine {
+        margin-left: auto;
+        max-width: 87%;
+        background: #eae1f7;
+        padding: 10px 15px;
+        border-radius: 19px 19px 5px 19px;
+      }
+      .dock {
+        border: 0;
+        padding: 6px 12px max(10px, env(safe-area-inset-bottom));
+      }
+      .composer {
+        border: 1px solid #d6ccbe;
+        border-radius: 28px;
+        box-shadow: 0 3px 12px #402d1710;
+        gap: 0;
+        padding: 5px;
+        background: white;
+      }
+      .composer textarea {
+        font-size: 16px;
+        line-height: 22px;
+        padding: 10px 3px;
+      }
+      .composer button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        flex: none;
+      }
+      #cam {
+        display: none;
+      }
+      #add {
+        background: #f2ede5;
+        border-radius: 50%;
+        margin-right: 5px;
+      }
+      #latest {
+        position: absolute;
+        bottom: calc(83px + env(safe-area-inset-bottom));
+        right: 16px;
+        z-index: 2;
+      }
+      .feed > .spread:has(#latest:not([hidden])) {
+        display: contents;
+      }
+      .feed > .spread > *:not(#latest) {
+        display: none;
+      }
+      .intro {
+        flex-direction: column;
+        justify-content: center;
+        min-height: 92%;
+        text-align: center;
+        gap: 10px;
+        padding: 16px 0;
+      }
+      .daylinks {
+        justify-content: space-around;
+        margin: 0 0 12px;
+      }
+      .daylinks button {
+        min-height: 44px;
+        background: #eee5f8;
+        font-size: 14px;
+        width: 48%;
+      }
+      .intro svg {
+        width: 62px;
+        height: 62px;
+        stroke: none;
+        transform: rotate(-7deg);
+      }
+      .intro h2 {
+        font-size: 27px;
+        margin: 3px 0 10px;
+      }
+      .intro button {
+        font-size: 15px;
+        min-height: 44px;
+        border: 1px solid #ded6c9;
+        border-radius: 22px;
+        background: #fffdf8;
+        padding: 10px 19px;
+      }
+      .desktopIntro {
+        display: none;
+      }
+      dialog {
+        width: 100%;
+        max-width: 100%;
+        border: 0;
+        border-radius: 24px 24px 0 0;
+        margin: auto 0 0;
+        padding: 22px 20px max(24px, env(safe-area-inset-bottom));
+        box-shadow: 0 -6px 24px #35283e15;
+      }
+      .actions button {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        text-align: left;
+        gap: 12px;
+        min-height: 50px;
+        border-bottom: 1px solid #e8e0d4;
+        border-radius: 0;
+        font-size: 16px;
+      }
+      .actions button:last-child {
+        border: 0;
+      }
+      .actions svg {
+        color: #6e508b;
+      }
+      .hero,
+      .panel,
+      .day.on {
+        box-shadow: none;
+        border: 1px solid #ddd2c0;
+      }
+      .hero h2 {
+        max-width: 75%;
+      }
+      .day {
+        border-radius: 12px;
+      }
+      #notice {
+        z-index: 5;
+      }
+      #brief small {
+        white-space: normal;
+      }
+      #brief {
+        flex-shrink: 0;
+      }
+      .feed .dock {
+        flex-shrink: 0;
+      }
+      .actions button {
+        white-space: normal;
+      }
+      @media (max-width: 360px) {
+        .composer button {
+          width: 40px;
+          height: 40px;
+        }
+        #brief {
+          font-size: 13px;
+        }
+        #brief small {
+          font-size: 12px;
+        }
+        .brand {
+          font-size: 22px;
+        }
+        #phoneMode {
+          font-size: 11px;
+        }
+      }
+    }
+    @media (max-width: 900px) and (max-height: 500px) {
+      body:has(#msg:focus) #brief {
+        display: none;
+      }
+      header > div {
+        height: 44px;
+      }
+    }
   </style>
   <body>
     <div id="notice" hidden></div>
@@ -1284,18 +1594,32 @@
             </g></svg
           >Form
         </div>
+        <button
+          class="phoneOnly"
+          id="phoneMode"
+          onclick="settings()"
+          title="Coach settings"
+        ></button>
+        <button
+          class="phoneOnly"
+          id="switchView"
+          onclick="changeView()"
+          aria-controls="overview"
+        >
+          Today
+        </button>
         <button class="push" id="cloud" onclick="cloudPanel()">Connect</button
         ><button onclick="plan()">Week</button
         ><button onclick="historyView()">Progress</button
         ><button
-          onclick="settings()"
+          onclick="openMenu()"
           id="gear"
-          aria-label="Settings and data"
+          aria-label="Menu and settings"
         ></button>
       </div>
     </header>
-    <main>
-      <div class="dashboard">
+    <main id="workspace">
+      <div class="dashboard" id="overview" aria-label="Daily overview">
         <div class="panel" id="welcome">
           <h3>Welcome to Form</h3>
           <p>
@@ -1312,12 +1636,17 @@
           <button class="soft" id="back" onclick="go(today())"></button>
         </div>
         <div class="week" id="days"></div>
+        <div class="phoneOnly daylinks">
+          <button onclick="plan()">Plan week</button
+          ><button onclick="historyView()">Progress</button>
+        </div>
         <div class="grid">
           <section class="hero" id="card"></section>
           <section class="panel" id="food"></section>
         </div>
       </div>
       <div class="feed">
+        <button id="brief" class="phoneOnly" onclick="openBrief()"></button>
         <div class="spread">
           <h3>Coach</h3>
           <button id="latest" hidden aria-label="Jump to latest message">
@@ -1344,6 +1673,15 @@
             <img id="photo" /><button onclick="clearPic()">Remove</button>
           </div>
           <form id="composer" class="composer flex">
+            <button
+              type="button"
+              class="phoneOnly"
+              id="add"
+              onclick="shortcuts()"
+              aria-label="Add a photo, log or plan training"
+            >
+              <svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg>
+            </button>
             <button
               type="button"
               id="cam"
@@ -1839,6 +2177,110 @@
             )
             .join(" ")
             .toLowerCase();
+      let reviewing = false;
+      function changeView() {
+        reviewing = !reviewing;
+        $("workspace").className = reviewing ? "review" : "";
+        if (reviewing) $("overview").scrollTop = 0;
+        updatePhone();
+        if (!reviewing && following) window.requestAnimationFrame?.(chatEnd);
+      }
+      function needsSync() {
+        return ["Review sync", "Sync failed"].includes($("cloud").textContent);
+      }
+      function openBrief() {
+        if (needsSync() || (!db.targets[0] && !session)) return cloudPanel();
+        if (!db.targets[0]) return settings();
+        changeView();
+      }
+      function updatePhone() {
+        $("switchView").innerHTML = reviewing
+          ? "‹ Chat"
+          : esc(day === today() ? "Today" : short(day)) + ico("M6 9l6 6 6-6");
+        $("phoneMode").textContent = $("mode").textContent;
+        const brief = $("brief"),
+          ready = !!db.targets[0],
+          amount = tot(),
+          targets = goal();
+        brief.className =
+          ready && !needsSync() ? "phoneOnly ready" : "phoneOnly";
+        if (needsSync())
+          brief.innerHTML =
+            "<span>Check your saved changes</span><b>Review ›</b>";
+        else if (!ready)
+          brief.innerHTML = session
+            ? "<span>Set up your diary</span><b>Set targets ›</b>"
+            : "<span>Load your saved records</span><b>Connect ›</b>";
+        else {
+          const title =
+            status(day) === "Rest"
+              ? "Rest day"
+              : status(day) === "Gym"
+                ? "Solo gym"
+                : D().actual || W()?.title || "Plan your training";
+          const remaining = amount.map((x, i) => {
+            const r = Math.round(targets[i] - x);
+            return (
+              Math.abs(r) +
+              (i ? " g protein" : " kcal") +
+              (r < 0 ? " over" : " left")
+            );
+          });
+          brief.innerHTML =
+            "<span>" +
+            esc(title) +
+            "<small>" +
+            esc(remaining.join(" · ")) +
+            "</small></span><b>›</b>";
+        }
+      }
+      function openMenu() {
+        if (!window.matchMedia("(max-width: 900px)").matches) return settings();
+        show(
+          "Form",
+          '<div class="actions">' +
+            [
+              ["Plan your week", "plan()"],
+              ["Progress", "historyView()"],
+              ["Coach memory", "notebook()"],
+              ["Settings & data", "settings()"],
+              ["Server · " + esc($("cloud").textContent), "cloudPanel()"],
+              ...(!db.targets[0]
+                ? [["Import records", "closeBox();$('file').click()"]]
+                : []),
+            ]
+              .map(([label, action]) => btn(label, action, ""))
+              .join("") +
+            "</div>",
+        );
+      }
+      function quickButtons(style) {
+        return [
+          ["Log food", "meal()", 4],
+          ["Solo gym", "solo(50)", 5],
+          ["15 min extra", "solo(15,true)", 6],
+          ["Weigh in", "weight()", 4],
+          ["Add WOD", "importW()", 4],
+          ["WurQ", "wurq()", 4],
+        ]
+          .map(([title, action, index]) =>
+            btn(ico(icons[index]) + title, action, style),
+          )
+          .join("");
+      }
+      function shortcuts() {
+        show(
+          "Quick actions",
+          '<div class="actions">' +
+            btn(
+              ico(icons[0]) + "Attach photo or screenshot",
+              "closeBox();$('image').click()",
+              "",
+            ) +
+            quickButtons("") +
+            "</div>",
+        );
+      }
       function go(k) {
         day = k;
         closeBox();
@@ -1933,7 +2375,14 @@
           firstShown = Math.max(0, count - PAGE);
           transcript.innerHTML = count
             ? earlierButton() + bubbles(historySlice(firstShown, count))
-            : "<div class=bubble>How much time have you got? Try “15 minutes after class” or “45 minutes at the gym”. You can log food here too.</div>";
+            : '<div class="intro phoneOnly">' +
+              (document.querySelector?.(".brand svg")?.outerHTML || "") +
+              "<h2>What’s the plan?</h2>" +
+              btn("Plan a solo gym session", "solo(50)", "") +
+              btn("I have 15 minutes after class", "solo(15,true)", "") +
+              btn("Log a meal", "meal()", "") +
+              "</div>" +
+              "<div class='bubble desktopIntro'>How much time have you got? Try “15 minutes after class” or “45 minutes at the gym”. You can log food here too.</div>";
         } else
           transcript.insertAdjacentHTML(
             "beforeend",
@@ -2092,29 +2541,8 @@
           : services.length
             ? "Choose AI"
             : "Local mode";
-        $("chips").innerHTML = [
-          "Log food",
-          "Solo gym",
-          "15 min extra",
-          "Weigh in",
-          "Add WOD",
-          "WurQ",
-        ]
-          .map((t, i) =>
-            btn(
-              ico(icons[[4, 5, 6, 4, 4, 4][i]]) + t,
-              [
-                "meal()",
-                "solo(50)",
-                "solo(15,true)",
-                "weight()",
-                "importW()",
-                "wurq()",
-              ][i],
-              "chip",
-            ),
-          )
-          .join("");
+        $("chips").innerHTML = quickButtons("chip");
+        updatePhone();
         renderChat(jump === true);
       }
       function commit() {
@@ -3437,6 +3865,7 @@
         if (!online || !db.ai) return local(text);
         $("send").disabled = true;
         $("mode").textContent = "Thinking…";
+        updatePhone();
         try {
           await ask(text, image);
         } catch (e) {
@@ -3456,15 +3885,27 @@
           draw();
         }
       };
-      draw();
       const cloud = $("cloud");
       let busySync = false,
         timer,
         conflict = false,
         revision = 0,
         session = false;
+      draw();
+      if (window.visualViewport) {
+        const viewport = window.visualViewport;
+        const fit = () => {
+          document.body.style.setProperty(
+            "--visible-height",
+            viewport.height + "px",
+          );
+        };
+        viewport.addEventListener("resize", fit);
+        fit();
+      }
       function syncLabel(s) {
         cloud.textContent = s;
+        updatePhone();
       }
       function changed() {
         if (!db.targets?.[0]) return;
@@ -3493,10 +3934,9 @@
       }
       function cloudPanel() {
         show(
-          "Server sync",
-          '<p><a href="/source.tar.gz" download>Source code</a> · <a href="/LICENSE">AGPLv3</a></p><p>' +
-            esc(cloud.textContent) +
-            "</p><p class=sub>Only connect on a private device. Form keeps a browser copy for offline use. Signing out stops sync and online services but leaves this copy here.</p>" +
+          session ? "Server sync" : "Connect to Form",
+          (session ? "<p>" + esc(cloud.textContent) + "</p>" : "") +
+            "<p class=sub>Use a private device. Your records stay in this browser after you sign out.</p>" +
             (session
               ? "<div class=row>" +
                 btn("Sync now", "syncNow()", "primary") +
@@ -3509,7 +3949,7 @@
                     btn("Use this device’s copy", "resolveCloud(true)")
                   : "")
               : "<form id=loginForm><label>Form access code<input id=access type=password required autocomplete=current-password></label><button class=primary>Connect</button></form>") +
-            "<p id=cloudError></p>",
+            '<p id=cloudError></p><small><a href="/source.tar.gz" download>Source code</a> · <a href="/LICENSE">AGPLv3</a></small>',
         );
         if (!session)
           $("loginForm").onsubmit = async (e) => {
