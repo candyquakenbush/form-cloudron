@@ -1,6 +1,6 @@
-# Form for Cloudron
+# Tits for Cloudron
 
-Form is a single-user diary for training, meals and progress. It includes a weekly planner, a sample gym routine, local chat history, offline logging and optional AI coaching. The web app works on a desktop or from a phone’s home screen.
+Tits is a single-user diary for training, meals and progress. It includes a weekly planner, a sample gym routine, local chat history, offline logging and optional AI coaching. The web app works on a desktop or from a phone’s home screen.
 
 This is a custom Cloudron package. It uses an app-specific access code. Anyone with that code shares the same diary. Install a separate instance for each person.
 
@@ -11,7 +11,7 @@ Use Cloudron 10 or later with the Cloudron CLI and a Docker registry accessible 
 ```sh
 cloudron login my.example.org
 docker login registry.example.org
-IMAGE=registry.example.org/apps/form:0.3.1
+IMAGE=registry.example.org/apps/form:0.3.2
 docker build -t "$IMAGE" .
 docker push "$IMAGE"
 cloudron install --image "$IMAGE" --location form.example.org
@@ -21,15 +21,15 @@ Build for the server’s architecture. The Dockerfile uses Cloudron’s Node 24 
 
 1. Open the app’s File Manager on Cloudron. Find the generated access code in `/app/data/config.json` under `FORM_ACCESS`. Keep it private.
 2. If using Nextcloud, configure it before adding data. Restart the app after any configuration change.
-3. Open Form and choose **Connect**. Enter the access code. Set targets or restore a trusted Form backup on one device. Wait for **Synced**.
+3. Open Tits and choose **Connect**. Enter the access code. Set targets or restore a trusted backup on one device. Wait for **Synced**.
 4. On the second device, open the same URL and connect. On iPhone add the site to the Home Screen in Safari and open the icon before connecting.
-5. Test with sample entries before importing real records. Check that edits reach the other device and survive a server restart. Export both copies before resolving conflicts. Form does not merge simultaneous edits.
+5. Test with sample entries before importing real records. Check that edits reach the other device and survive a server restart. Export both copies before resolving conflicts. Tits does not merge simultaneous edits.
 
 To upgrade, back up first, build and push a new image tag, then run `cloudron update --app form.example.org --image "$IMAGE"` with the new tag.
 
 ## Storage and privacy
 
-Form creates a random access code and a separate encryption key on first start. It stores the encrypted diary in `/app/data/form-v1.enc` by default. Cloudron administrators have access to the key, API credentials and records. Keep backups private. Changing FORM_ACCESS invalidates current sessions on restart. **Preserve FORM_KEY** or the encrypted diary will be unreadable.
+Tits creates a random access code and a separate encryption key on first start. It stores the encrypted diary in `/app/data/form-v1.enc` by default. Cloudron administrators have access to the key, API credentials and records. Keep backups private. Changing FORM_ACCESS invalidates current sessions on restart. **Preserve FORM_KEY** or the encrypted diary will be unreadable.
 
 The app stores a plaintext copy in the browser for offline access. Signing out leaves that copy in place. Use trusted devices and one active tab. Sync runs after edits and periodically while open. Storage limits apply. An exported JSON backup includes the conversation and is unencrypted. Never put backups or configuration in the source directory.
 
@@ -50,7 +50,7 @@ Leave all three blank for local storage. Changing storage does not migrate data.
 
 ## AI providers
 
-In Cloudron File Manager edit `/app/data/config.json` and restart Form. Keep existing settings, especially FORM_ACCESS and FORM_KEY. Add only the new fields you use. If you only use OpenRouter, omit OPENAI_API_KEY or leave it empty. Existing OpenAI installations work without changes.
+In Cloudron File Manager edit `/app/data/config.json` and restart Tits. Keep existing settings, especially FORM_ACCESS and FORM_KEY. Add only the new fields you use. If you only use OpenRouter, omit OPENAI_API_KEY or leave it empty. Existing OpenAI installations work without changes.
 
 | Service | Server settings | Model if omitted |
 | --- | --- | --- |
@@ -72,14 +72,14 @@ Add these fields to the existing configuration object. Replace the placeholders 
 }
 ```
 
-Keep the other existing settings. Never commit your configuration file or paste a key into chat. Restart Form and refresh the app.
+Keep the other existing settings. Never commit your configuration file or paste a key into chat. Restart Tits and refresh the app.
 
 Choose **Connect** and then **Settings → AI coaching**. Select a service, review the model and confirm. Only configured providers appear. The selection lasts until you turn it off, disconnect or reload. Switching clears any pending photo. Local logging works without an AI service.
 
 - Use a model with image support for meals and screenshots. OpenRouter and custom endpoints default to text only. Set `OPENROUTER_IMAGES` or `COMPATIBLE_IMAGES` to true for a vision model.
 - For a compatible service, use the full HTTPS endpoint, for example `https://ai.example.org/v1/chat/completions`. It must support bearer authentication, system messages, max_tokens and JSON replies. Use a dedicated key for that host. Redirects are blocked.
 - Each request shares the message, any attached photo, selected records, recent conversation and active memory with the selected provider. This can include information from previous providers. OpenRouter may forward data to other model hosts. Review the service’s data policy and billing first.
-- Form never retries with another provider. Errors leave entries unsaved. The server allows 30 coaching requests per hour across providers. This is not a spending cap. Tests use simulated services. Check account access and chosen model availability before using real records.
+- Tits never retries with another provider. Errors leave entries unsaved. The server allows 30 coaching requests per hour across providers. This is not a spending cap. Tests use simulated services. Check account access and chosen model availability before using real records.
 
 ## Development
 
@@ -94,11 +94,11 @@ GNU Affero General Public License version 3 only (SPDX identifier AGPL-3.0-only)
 1. Install or update the Cloudron app to 0.3.0 or later. No extra server settings are needed.
 2. In a desktop Chrome profile, sign in to https://www.wodboard.com/programming. Check which class appears when you open a fresh programming tab. The reader expects the UK date picker and one default class.
 3. Keep the extension folder on that computer. In chrome://extensions enable Developer mode, choose **Load unpacked** and select the folder containing manifest.json.
-4. Sign in to Form in the same Chrome profile. Open the Form · WodBoard extension from the Extensions menu. Verify the displayed Form address and enter the class label exactly as shown on WodBoard. Choose **Pair and import** and grant access to your Form site.
-5. Check the extension status and compare the first week with WodBoard. Form shows the latest successful upload under **Settings & data**. Each connected device checks when opened and every two minutes while visible.
+4. Sign in to Tits in the same Chrome profile. Open the Tits · WodBoard extension from the Extensions menu. Verify the displayed Tits address and enter the class label exactly as shown on WodBoard. Choose **Pair and import** and grant access to your Tits site.
+5. Check the extension status and compare the first week with WodBoard. Tits shows the latest successful upload under **Settings & data**. Each connected device checks when opened and every two minutes while visible.
 
 The extension opens a background programming tab and uses the calendar. Leave the tab in the background. Sunday targets the coming Monday to Sunday in UK time. Other days target the current week. Chrome checks whether an import is due every half hour and at startup. A full week is refreshed after four hours on Sunday or 24 hours otherwise. Partial weeks retry after one hour on Sunday or four hours otherwise. Failures retry after an hour. A sleeping computer catches up after waking. If Chrome is closed, reopen it. An exclamation mark means check the extension, sign back in if needed and choose **Check now**. Changes to the WodBoard page may require a reader update.
 
-Only dates, class labels and workout text are sent to Form. No booking or result changes are made. Missing days preserve earlier uploads, so check cancellations directly. Manual entries take priority. The recent feed is encrypted separately in /app/data/wodboard.enc even when using Nextcloud. Uploads prune days older than four weeks. Each device caches the feed locally outside diary exports. Programme text can be included in coaching requests when you use AI.
+Only dates, class labels and workout text are sent to Tits. No booking or result changes are made. Missing days preserve earlier uploads, so check cancellations directly. Manual entries take priority. The recent feed is encrypted separately in /app/data/wodboard.enc even when using Nextcloud. Uploads prune days older than four weeks. Each device caches the feed locally outside diary exports. Programme text can be included in coaching requests when you use AI.
 
-Chrome stores a write-only key locally. **Disconnect** stops checks and clears the extension settings. To invalidate a lost key, change the Form access code and restart Form, then pair again. This also signs out existing sessions.
+Chrome stores a write-only key locally. **Disconnect** stops checks and clears the extension settings. To invalidate a lost key, change the Tits access code and restart Tits, then pair again. This also signs out existing sessions.

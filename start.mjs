@@ -159,7 +159,7 @@ export const server = createServer(async (req, res) => {
       const { code } = await json(1024);
       if (typeof code !== "string" || !equal(code, env.FORM_ACCESS)) {
         failures.push(Date.now());
-        return send(401, { error: "Check your Form access code." });
+        return send(401, { error: "Check your Tits access code." });
       }
       cookie(sign(Date.now() + 30 * 86400000), 2592000);
       return send(200, { ok: true });
@@ -168,7 +168,7 @@ export const server = createServer(async (req, res) => {
         req.headers.cookie?.match(/(?:^|; *)__Host-form=([^;]+)/)?.[1] || "",
       expiry = Number(token.split(".")[0]);
     if (!expiry || expiry <= Date.now() || !equal(token, sign(expiry)))
-      return send(401, { error: "Connect to Form again." });
+      return send(401, { error: "Connect to Tits again." });
     if (path === "/wodboard/pair" && req.method === "POST")
       return send(200, { uploadKey });
     if (path === "/wodboard" && req.method === "GET")

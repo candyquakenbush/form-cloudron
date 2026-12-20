@@ -1,3 +1,4 @@
+* Rename the app to Tits. Keep the existing app ID, login, record storage and backup format.
 * Give chat the full phone screen, with a separate daily overview and quick actions.
 * Add scheduled WodBoard imports from Chrome and a separate encrypted programme store.
 * Add provider selection, model settings and text-only controls for AI coaching.

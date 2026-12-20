@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
+  <meta name="apple-mobile-web-app-title" content="Tits" />
   <meta name="form-programme" content="1" /><meta
     name="viewport"
     content="width=device-width, initial-scale=1, viewport-fit=cover"
@@ -13,7 +14,7 @@
   /><meta name="apple-mobile-web-app-capable" content="yes" /><link
     rel="apple-touch-icon"
     href="/logo.png"
-  /><title>Form · Today</title>
+  /><title>Tits · Today</title>
   <style>
     * {
       box-sizing: border-box;
@@ -1592,7 +1593,7 @@
                 d="M-23 3L-43 -1M-23 7L-44 10M23 3L42 0M23 7L43 12"
               />
             </g></svg
-          >Form
+          >Tits
         </div>
         <button
           class="phoneOnly"
@@ -1621,7 +1622,7 @@
     <main id="workspace">
       <div class="dashboard" id="overview" aria-label="Daily overview">
         <div class="panel" id="welcome">
-          <h3>Welcome to Form</h3>
+          <h3>Welcome to Tits</h3>
           <p>
             Connect to load your records, or import an export from your Mac.
           </p>
@@ -1955,7 +1956,7 @@
       function notebook() {
         show(
           "Coach memory",
-          "<p class=sub>Form saves clear preferences such as “I prefer dumbbells” and groups older messages by topic on this device. When AI is on, these notes and summaries go with your coaching questions. The last eight messages are separate.</p><div class=row>" +
+          "<p class=sub>Tits saves clear preferences such as “I prefer dumbbells” and groups older messages by topic on this device. When AI is on, these notes and summaries go with your coaching questions. The last eight messages are separate.</p><div class=row>" +
             btn(
               db.pauseMemory ? "Resume memory" : "Pause memory",
               "toggleNotes()",
@@ -2053,7 +2054,7 @@
       }
       async function copyRequests() {
         const text =
-          "Please make these changes to Form on my Mac.\n" +
+          "Please make these changes to Tits on my Mac.\n" +
           db.changes
             .filter((x) => !x.done)
             .map((x) => "- " + x.text)
@@ -2237,7 +2238,7 @@
       function openMenu() {
         if (!window.matchMedia("(max-width: 900px)").matches) return settings();
         show(
-          "Form",
+          "Tits",
           '<div class="actions">' +
             [
               ["Plan your week", "plan()"],
@@ -2755,7 +2756,7 @@
           return {
             items: [],
             reason:
-              "No routine yet. Restore a Form backup in Settings to load a personal routine.",
+              "No routine yet. Restore a backup in Settings to load a personal routine.",
           };
         let t = work(),
           recent = rolling()
@@ -3267,7 +3268,7 @@
         if (!services.length)
           return (
             title +
-            "<p class=sub>Local mode. Connect to Form and ask the server administrator to configure an AI provider.</p>"
+            "<p class=sub>Local mode. Connect to Tits and ask the server administrator to configure an AI provider.</p>"
           );
         const picker =
           '<label>Provider and model<select id="aiChoice" onchange="describeChoice()">' +
@@ -3287,7 +3288,7 @@
         return (
           title +
           picker +
-          '<small id="aiHelp"></small><p class=sub>The selected service receives your message, attached photos, saved preferences, recent chat and fitness records. Charges and data policies vary by service. Form never switches providers automatically.</p><div class=row><button id="aiApply" class=primary onclick="chooseAI()">Use provider</button>' +
+          '<small id="aiHelp"></small><p class=sub>The selected service receives your message, attached photos, saved preferences, recent chat and fitness records. Charges and data policies vary by service. Tits never switches providers automatically.</p><div class=row><button id="aiApply" class=primary onclick="chooseAI()">Use provider</button>' +
           (current ? btn("Turn AI off", "chooseAI(true)") : "") +
           "</div>"
         );
@@ -3335,7 +3336,7 @@
             Object.keys({ ...programme, ...db.wods }).length +
             " imported days. Hevy · " +
             db.h.length +
-            " workouts. WurQ · manual. Check the sync status at the top of Form.</p><div class=row>" +
+            " workouts. WurQ · manual. Check the sync status at the top of Tits.</p><div class=row>" +
             btn("App requests", "requests()") +
             btn("Coach memory", "notebook()") +
             btn("Export data", "backup()") +
@@ -3349,10 +3350,10 @@
                 " · " +
                 uploadCount +
                 " days received."
-              : "No automatic uploads yet. Pair the Form extension in Chrome on your Mac.") +
+              : "No automatic uploads yet. Pair the Tits extension in Chrome on your Mac.") +
             " Manual entries take priority.</p>" +
             coachSettings() +
-            '<p><a href="/source.tar.gz" download>Download Form source</a> · <a href="/LICENSE">AGPLv3</a></p><h3>Goals</h3><p>' +
+            '<p><a href="/source.tar.gz" download>Download Tits source</a> · <a href="/LICENSE">AGPLv3</a></p><h3>Goals</h3><p>' +
             esc(db.profile || base.profile) +
             "</p><form id=tf>" +
             ["Training kcal", "Rest kcal", "Daily protein (g)"]
@@ -3381,7 +3382,7 @@
           );
         }
         let a = document.createElement("a");
-        a.download = "Form-" + today() + ".json";
+        a.download = "Tits-" + today() + ".json";
         a.href = URL.createObjectURL(
           new Blob([JSON.stringify(payload)], { type: "application/json" }),
         );
@@ -3436,7 +3437,7 @@
             )
           )
             throw Error();
-          if (confirm("Replace the current records with this Form backup?")) {
+          if (confirm("Replace the current records with this backup?")) {
             let old = db;
             try {
               db = v;
@@ -3464,7 +3465,7 @@
             }
           }
         } catch {
-          alert("Choose a valid Form backup.");
+          alert("Choose a valid backup.");
         }
         e.target.value = "";
       };
@@ -3934,7 +3935,7 @@
       }
       function cloudPanel() {
         show(
-          session ? "Server sync" : "Connect to Form",
+          session ? "Server sync" : "Connect to Tits",
           (session ? "<p>" + esc(cloud.textContent) + "</p>" : "") +
             "<p class=sub>Use a private device. Your records stay in this browser after you sign out.</p>" +
             (session
@@ -3948,7 +3949,7 @@
                     btn("Use server copy", "resolveCloud(false)") +
                     btn("Use this device’s copy", "resolveCloud(true)")
                   : "")
-              : "<form id=loginForm><label>Form access code<input id=access type=password required autocomplete=current-password></label><button class=primary>Connect</button></form>") +
+              : "<form id=loginForm><label>Tits access code<input id=access type=password required autocomplete=current-password></label><button class=primary>Connect</button></form>") +
             '<p id=cloudError></p><small><a href="/source.tar.gz" download>Source code</a> · <a href="/LICENSE">AGPLv3</a></small>',
         );
         if (!session)

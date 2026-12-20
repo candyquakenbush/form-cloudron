@@ -2,7 +2,7 @@
 const el = (id) => document.getElementById(id);
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 const origin = tab.url?.startsWith("https://") ? new URL(tab.url).origin : "";
-el("site").textContent = origin || "Open Form over HTTPS.";
+el("site").textContent = origin || "Open Tits over HTTPS.";
 el("pair").disabled = !origin;
 async function render() {
   const { config, status } = await chrome.storage.local.get([
@@ -49,7 +49,7 @@ el("pair").onclick = async () => {
     chrome.runtime.sendMessage("run");
   } catch {
     el("status").textContent =
-      "Open Form 0.3 or later, sign in and allow access to that site.";
+      "Open Tits 0.3 or later, sign in and allow access to that site.";
   }
 };
 el("run").onclick = () => chrome.runtime.sendMessage("run");

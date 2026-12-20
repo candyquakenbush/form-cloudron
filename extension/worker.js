@@ -83,7 +83,7 @@ async function run(force = false) {
       signal: AbortSignal.timeout(15000),
     });
     if (r.status === 403)
-      return await report("Disconnect and pair with Form again.", "!");
+      return await report("Disconnect and pair with Tits again.", "!");
     if (!r.ok || (await r.json()).accepted !== days.length) throw Error();
     const full = days.length === 7;
     await store.set({
@@ -99,7 +99,7 @@ async function run(force = false) {
     );
   } catch {
     if (config)
-      await report("Check WodBoard and Form connections. Will retry.", "!");
+      await report("Check WodBoard and Tits connections. Will retry.", "!");
   } finally {
     running = false;
     if (tab)
