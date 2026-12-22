@@ -2,6 +2,7 @@
 export function convert(data) {
   if (!Array.isArray(data.workouts)) throw Error("Missing workouts");
   return data.workouts.map((w) => ({
+    ...(w.id ? { id: w.id } : {}),
     date: new Date(w.start_time).toLocaleDateString("sv-SE", {
       timeZone: "Europe/London",
     }),

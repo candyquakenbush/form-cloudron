@@ -126,3 +126,96 @@ syncLabel("Review sync");assert($('brief').innerHTML.includes('Review'))
 console.log(
   "Phone setup, shortcuts, daily totals, draft retention and conflict alert passed",
 );
+const volume = device();
+volume(`
+day='2025-01-01'
+const current=()=>weeklySets(day),numbers=()=>current().groups.map(g=>g.done).join(',')
+assert.equal(current().start,"2024-12-30")
+assert.equal(current().end,"2025-01-05")
+assert.equal(current().groups.map(g=>g.left).join(','),'8,6,8,4,2,0,0')
+db.wods[day]={title:"Bench press",text:"Bench press 6 × 5"}
+D().status="Class";D().note="Bench press 6 × 5"
+assert.equal(numbers(),"0,0,0,0,0,0,0")
+const lift=(label,n)=>[label,Array.from({length:n},()=>[20,10])]
+const workout={date:day,id:"abc",title:"Upper",ex:[lift("Lat Pulldown (Cable)",4),lift("Incline Bench Press (Barbell)",3),lift("Lateral Raise (Dumbbell)",4),lift("Pec Deck",2),lift("Bicep Curl",2),lift("Chest-supported row",3),lift("Leg Curl",4),lift("Push Press",5),["Pull Up",[[null,0],[null,null]]]]}
+db.h=[workout,workout,{...workout,id:"past",date:"2024-12-29"},{...workout,id:"next",date:"2025-01-06"}]
+assert.equal(numbers(),"4,4,5,3,2,0,0")
+D().status="Done";D().note="Lat pulldown × 4, incline DB press × 3, pec deck × 2, kipping pull-ups 5 x 10"
+db.wu=[{date:day,text:"7 rounds, AMRAP 20, 5 sets bench press"}]
+assert.equal(numbers(),"4,4,5,3,2,0,0")
+assert(daySets(day).overlap)
+assert.equal(current().review.length,1)
+volumeView()
+assert($('sheet').innerHTML.includes('4 left'))
+editSets(day);muscles.forEach((_,i)=>$('vol'+i).value="")
+$('vol0').value='9';$('vol2').value='0'
+$('setForm').onsubmit({preventDefault(){}})
+assert.equal(numbers(),"9,4,0,3,2,0,0")
+assert.equal(current().review.length,0)
+assert.equal(current().groups[0].left,0)
+D().setTotals={}
+db.h=[];db.wu=[]
+D().note="3x8 strict pull-ups, bench press 4 × 6 at 75 kg, 3 sets of lateral raises, AMRAP 5 rounds, 4 × 22kg DB curls, 3 sets leg curls, strict press 3 × 5"
+assert.equal(numbers(),"3,3,4,0,0,0,0")
+D().note="Triceps pushdown × 5, Shrugs × 2, chest-supported row × 4"
+assert.equal(numbers(),"0,0,0,4,0,5,2")
+assert.equal(current().groups[6].over,2)
+D().setTotals={0:12,1:10,2:11,3:8,4:5}
+assert.equal(JSON.stringify(weeklyPrescription(50).items),"[[1,1]]")
+assert.equal(weeklyPrescription(15,true,true).items.length,0)
+assert(command("weekly sets"))
+assert($('sheet').innerHTML.includes("Weekly sets"))
+assert.equal(weeklySets("2099-01-06").groups[0].done,0)
+`);
+console.log(
+  "Weekly ranges, year rollover, overlap, corrections, unknown movements and recommendations passed",
+);
+const { convert } = await import("./hevy.mjs");
+const clean = convert({
+  workouts: [
+    {
+      id: "test-id",
+      title: "Upper",
+      start_time: "2025-01-01T08:00:00Z",
+      exercises: [
+        {
+          title: "Bench Press",
+          sets: [
+            { type: "warmup", reps: 10 },
+            { type: "normal", weight_kg: 40, reps: 10 },
+          ],
+        },
+      ],
+    },
+  ],
+});
+assert.equal(clean[0].id, "test-id");
+assert.equal(clean[0].ex[0][1].length, 1);
+volume(`
+db.h=[];db.wu=[];D().setTotals={};D().status="Done"
+D().note="Lat pulldown × 4, Incline DB press × 3, DB lateral raise × 4, DB curls × 2, Chest-supported row × 3, Pec deck × 2"
+assert.equal(numbers(),"4,4,5,3,2,0,0")
+assert.equal(current().groups.map(g=>g.left).join(","),"4,2,3,1,0,0,0")
+D().note="AMRAP 15, 7 rounds, kipping pull-ups 10 x 5, rower 3 x 5"
+assert.equal(numbers(),"0,0,0,0,0,0,0")
+`);
+console.log(
+  "Hevy warm-up exclusion, logged solo session and conditioning checks passed",
+);
+const auto = device();
+await new Promise((r) => setImmediate(r));
+auto(`
+db.targets=[2400,2200,120];sync=session=true;cloud.textContent="Synced"
+let requestsMade=0;callCloud=async path=>{assert.equal(path,"/hevy");requestsMade++;return [{id:"session1",date:day,title:"Upper",ex:[["Lat pulldown",[[30,10],[30,10]]]]}]}
+`);
+await auto("checkHevy()");
+auto(
+  'assert.equal(requestsMade,0);localStorage.setItem("form-hevy-auto","yes")',
+);
+await auto("checkHevy()");
+auto(
+  'assert.equal(requestsMade,1);assert.equal(weeklySets().groups[0].done,2);cloud.textContent="Synced"',
+);
+await auto("checkHevy()");
+auto("assert.equal(requestsMade,1)");
+console.log("Optional Hevy refresh and repeat check passed");

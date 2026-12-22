@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-const name = "form-shell-2",
+const name = "form-shell-3",
   paths = ["/", "/app.webmanifest", "/icon.svg"];
 self.addEventListener("install", (e) =>
   e.waitUntil(caches.open(name).then((c) => c.addAll(paths))),

@@ -11,7 +11,7 @@ Use Cloudron 10 or later with the Cloudron CLI and a Docker registry accessible 
 ```sh
 cloudron login my.example.org
 docker login registry.example.org
-IMAGE=registry.example.org/apps/form:0.3.2
+IMAGE=registry.example.org/apps/form:0.4.0
 docker build -t "$IMAGE" .
 docker push "$IMAGE"
 cloudron install --image "$IMAGE" --location form.example.org
@@ -102,3 +102,13 @@ The extension opens a background programming tab and uses the calendar. Leave th
 Only dates, class labels and workout text are sent to Tits. No booking or result changes are made. Missing days preserve earlier uploads, so check cancellations directly. Manual entries take priority. The recent feed is encrypted separately in /app/data/wodboard.enc even when using Nextcloud. Uploads prune days older than four weeks. Each device caches the feed locally outside diary exports. Programme text can be included in coaching requests when you use AI.
 
 Chrome stores a write-only key locally. **Disconnect** stops checks and clears the extension settings. To invalidate a lost key, change the Tits access code and restart Tits, then pair again. This also signs out existing sessions.
+
+## Weekly sets
+
+Open **Weekly sets** from the overview, Progress or the phone chat, or type **weekly sets**. The selected week runs Monday to Sunday. Starting ranges are defined in the muscles list in public/index.html. They apply to every week, including historical weeks, until changed. Review the starting ranges after the first 8–12 weeks of 2027.
+
+**Refresh Hevy** fetches the latest ten workouts when Hevy is configured. The app keeps older imported sessions. Warm-ups and sets without positive reps are excluded from new Hevy imports. In the training log, use one movement per line or separate them with commas, for example “Bench press 3 × 8, lateral raises 2 × 15”. Review the proposed daily totals after logging. Complex workout descriptions, effort and variations in technique need your judgement. A WOD alone never adds sets.
+
+Each recognised exercise has one primary group. For each day and muscle, the highest of the totals from Hevy, completed notes and WurQ is used. Review separate sessions on the same day and enter the combined number if needed. An override replaces the whole day's total for that muscle until cleared. Empty fields keep automatic counting. Manual corrections are saved with the diary. Normal server sync requires the diary to have nutrition targets set. Weekly summaries are included in coaching requests when AI is enabled.
+
+Turn on **Auto-refresh** in Weekly sets to check Hevy on this device when the app opens or returns to the foreground. This requires an active, synced diary, configured Hevy access and no open editor. Automatic attempts are at least 15 minutes apart. Use the manual button for an immediate check.
