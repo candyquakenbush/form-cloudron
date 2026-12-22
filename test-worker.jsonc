@@ -1,0 +1,14 @@
+{
+  "name": "local-test-only",
+  "main": "worker-test.mjs",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "DIARY", "class_name": "Diary" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Diary"] }],
+  "vars": {
+    "FORM_ACCESS": "test-only-placeholder-for-isolated-smoke-testing",
+    "FORM_KEY": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  },
+}

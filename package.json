@@ -1,6 +1,6 @@
 {
   "name": "form-cloudron",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -8,7 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs && node providers-test.mjs && node wodboard-test.mjs",
+    "test": "node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs && node providers-test.mjs && node wodboard-test.mjs && node edge-test.mjs",
+    "verify:cloudflare": "npm test && npx --yes --package=esbuild@0.28.2 --package=workerd@1.20261217.1 workerd test test-worker.jsonc",
     "start": "node boot.mjs"
   }
 }

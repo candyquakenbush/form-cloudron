@@ -1,0 +1,19 @@
+{
+  "name": "tits",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "assets": {
+    "directory": "./.worker-assets",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "DIARY", "class_name": "Diary" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Diary"] }],
+  "build": { "command": "sh cloud-build.sh" },
+}

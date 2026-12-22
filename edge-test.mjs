@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
+import { makeDiary, serve } from "./edge.mjs";
+const origin = "https://test.example.invalid";
+const env = {
+  FORM_ORIGIN: origin,
+  FORM_ACCESS: randomBytes(32).toString("hex"),
+  FORM_KEY: randomBytes(32).toString("hex"),
+  HEVY_API_KEY: "fake",
+  OPENROUTER_API_KEY: "fake",
+  OPENROUTER_MODEL: "test/model",
+};
+const map = new Map();
+const storage = {
+  get: (key) => map.get(key),
+  put: (key, v) => map.set(key, v),
+  transaction: async (cb) => cb(storage),
+};
+const remote = async (url, opts) => {
+  if (url.startsWith("https://api.hevyapp.com/"))
+    return Response.json({ workouts: [] });
+  assert(url.startsWith("https://openrouter.ai/"));
+  assert.equal(
+    opts.headers.Authorization || opts.headers.authorization,
+    "Bearer fake",
+  );
+  return Response.json({
+    choices: [
+      {
+        finish_reason: "stop",
+        message: { content: JSON.stringify({ reply: "Sample coaching" }) },
+      },
+    ],
+  });
+};
+let handler = makeDiary(env, storage, remote);
+env.DIARY = {
+  idFromName: (k) => k,
+  get: (k) => ({ fetch: (req) => handler(req) }),
+};
+env.ASSETS = { fetch: () => new Response("sample page") };
+let session = "";
+const call = (
+  path,
+  body,
+  headers = {},
+  method = body ? "POST" : "GET",
+  config = env,
+) =>
+  serve(
+    new Request(origin + path, {
+      method,
+      headers: {
+        origin,
+        cookie: session,
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+    config,
+  );
+assert.equal(
+  (await call("/login", {}, {}, "POST", { ...env, FORM_KEY: "" })).status,
+  503,
+);
+assert.equal((await call("/")).status, 200);
+assert.equal((await call("/config.json")).status, 404);
+assert.equal((await call("/records")).status, 401);
+assert.equal((await call("/login", { code: "wrong" })).status, 401);
+const login = await call("/login", { code: env.FORM_ACCESS });
+assert.equal(login.status, 200);
+assert.match(
+  login.headers.get("set-cookie"),
+  /Secure; HttpOnly; SameSite=Strict/,
+);
+session = login.headers.get("set-cookie").split(";")[0];
+const caps = await (await call("/capabilities")).json();
+assert(caps.hevy && caps.coach);
+assert(!JSON.stringify(caps).includes("fake"));
+assert.deepEqual(await (await call("/hevy")).json(), []);
+const ai = await call("/coach", {
+  text: "test",
+  summary: {},
+  provider: "openrouter",
+  model: "test/model",
+});
+assert.equal((await ai.json()).reply, "Sample coaching");
+const data = {
+  days: {},
+  chat: [{ text: "Private test diary 🍐" }],
+  targets: [1, 2, 3],
+};
+const put = (tag, extra = {}) => call("/records", { data, tag }, extra, "PUT");
+assert.equal(
+  (await put(null, { origin: "https://wrong.invalid" })).status,
+  403,
+);
+assert.equal((await put(null)).status, 200);
+assert(!Buffer.from(map.get("diary").body).includes("Private test diary"));
+handler = makeDiary(env, storage, remote);
+const saved = await (await call("/records")).json();
+assert.deepEqual(saved.data, data);
+assert.equal((await put(null)).status, 409);
+const race = await Promise.all([put(saved.tag), put(saved.tag)]);
+assert.deepEqual(race.map((x) => x.status).sort(), [200, 409]);
+const { uploadKey } = await (await call("/wodboard/pair", {})).json();
+const key = new Date().toISOString().slice(0, 10);
+const upload = { days: [{ key, type: "Class", text: "Workout sample" }] };
+assert.equal((await call("/wodboard", upload)).status, 403);
+const token = {
+  authorization: "Bearer " + uploadKey,
+  origin: "chrome-extension://example",
+  cookie: "",
+};
+assert.equal((await call("/wodboard", upload, token)).status, 200);
+assert.equal((await call("/records", null, token)).status, 401);
+assert.equal(
+  (await (await call("/wodboard")).json()).programme[key].text,
+  "Workout sample",
+);
+assert(!Buffer.from(map.get("wodboard").body).includes("Workout sample"));
+handler = makeDiary(
+  { ...env, FORM_KEY: randomBytes(32).toString("hex") },
+  storage,
+  remote,
+);
+assert.equal((await call("/records")).status, 502);
+console.log(
+  "Worker adapter, encrypted persistence, conflicts, provider mocks and feed isolation passed",
+);

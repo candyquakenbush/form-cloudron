@@ -1,50 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  createHash,
-  randomBytes,
-  createCipheriv,
-  createDecipheriv,
-} from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { codec } from "./seal.mjs";
 function fail(status, message) {
   throw Object.assign(Error(message), { status });
 }
 const checkTag = (tag) =>
   typeof tag === "string" && /^"[^"\r\n]{1,200}"$/.test(tag);
 export function storage(env, remote = fetch, programme = false) {
-  const key = env.FORM_KEY;
-  if (!/^[a-f0-9]{64}$/i.test(key || ""))
-    throw Error("Check the encryption key.");
-  const bytes = Buffer.from(key, "hex");
-  const secret = programme
-    ? createHash("sha256").update("form-programme-v1").update(bytes).digest()
-    : bytes;
-  function seal(json) {
-    const iv = randomBytes(12),
-      cipher = createCipheriv("aes-256-gcm", secret, iv);
-    return Buffer.concat([
-      iv,
-      cipher.update(json, "utf8"),
-      cipher.final(),
-      cipher.getAuthTag(),
-    ]);
-  }
-  function open(bytes) {
-    try {
-      const d = createDecipheriv("aes-256-gcm", secret, bytes.subarray(0, 12));
-      d.setAuthTag(bytes.subarray(-16));
-      return JSON.parse(
-        Buffer.concat([
-          d.update(bytes.subarray(12, -16)),
-          d.final(),
-        ]).toString(),
-      );
-    } catch {
-      fail(502, "Could not unlock the records. Check the encryption key.");
-    }
-  }
-
+  const { seal, open } = codec(env, programme);
   if (programme || !env.NEXTCLOUD_URL) {
     const path = join(
       env.FORM_DATA_DIR,
@@ -94,7 +59,7 @@ export function storage(env, remote = fetch, programme = false) {
   if (
     !/^[a-zA-Z0-9_-]{6,200}$/.test(token || "") ||
     !password ||
-    !/^[a-f0-9]{64}$/i.test(key || "")
+    !/^[a-f0-9]{64}$/i.test(env.FORM_KEY || "")
   )
     throw Error("Check Nextcloud credentials and the encryption key.");
   const url =

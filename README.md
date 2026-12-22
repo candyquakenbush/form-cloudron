@@ -1,4 +1,6 @@
-# Tits for Cloudron
+# Tits
+
+For a personal deployment with automatic GitHub updates, see [Cloudflare setup](CLOUDFLARE.md). The Cloudron installation below remains supported.
 
 Tits is a single-user diary for training, meals and progress. It includes a weekly planner, a sample gym routine, local chat history, offline logging and optional AI coaching. The web app works on a desktop or from a phone’s home screen.
 
@@ -11,7 +13,7 @@ Use Cloudron 10 or later with the Cloudron CLI and a Docker registry accessible 
 ```sh
 cloudron login my.example.org
 docker login registry.example.org
-IMAGE=registry.example.org/apps/form:0.4.1
+IMAGE=registry.example.org/apps/form:0.5.0
 docker build -t "$IMAGE" .
 docker push "$IMAGE"
 cloudron install --image "$IMAGE" --location form.example.org
