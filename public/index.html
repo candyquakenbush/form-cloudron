@@ -4544,7 +4544,98 @@
           });
         return result;
       }
-      function cloudPanel() {
+      async function passwordCode(password, salt) {
+        const bytes = new TextEncoder();
+        const key = await crypto.subtle.importKey(
+          "raw",
+          bytes.encode(password),
+          "PBKDF2",
+          false,
+          ["deriveBits"],
+        );
+        const bits = await crypto.subtle.deriveBits(
+          {
+            name: "PBKDF2",
+            hash: "SHA-256",
+            iterations: 600000,
+            salt: bytes.encode(salt),
+          },
+          key,
+          256,
+        );
+        return Array.from(new Uint8Array(bits), (b) =>
+          b.toString(16).padStart(2, "0"),
+        ).join("");
+      }
+      async function passwordPanel(auto = false) {
+        let setup;
+        try {
+          setup = await callCloud("/setup");
+        } catch (e) {
+          if (!auto && e.status !== 404 && e.status !== 401 && e.status !== 405)
+            return show("Connect", "<p>" + esc(e.message) + "</p>");
+          return false;
+        }
+        if (setup?.mode === "pending") {
+          if (!auto || location.hash === "#setup")
+            show(
+              "Approve this browser",
+              "<p>Only the approved browser can create the first password. Refresh after approval.</p><small>Browser fingerprint</small><p style='overflow-wrap:anywhere'>" +
+                esc(setup.fingerprint) +
+                "</p>",
+            );
+          return true;
+        }
+        const create = setup?.mode === "create";
+        if (!create && setup?.mode !== "password") return false;
+        if (auto && !create) return true;
+        show(
+          create ? "Choose a password" : "Sign in to Tits",
+          (create
+            ? "<p>Use at least 15 characters. Save your password so you can sign in on your phone too. There’s no password reset.</p>"
+            : "") +
+            "<form id=loginForm><label>Password<input id=access type=password required maxlength=256 autocomplete=" +
+            (create ? "new-password minlength=15" : "current-password") +
+            "></label>" +
+            (create
+              ? "<label>Confirm password<input id=confirmPassword type=password required maxlength=256 autocomplete=new-password></label>"
+              : "") +
+            "<p id=cloudError role=alert></p><button id=submitLogin class=primary>" +
+            (create ? "Create password" : "Sign in") +
+            "</button></form><p class=sub>Use a private device. A local copy stays here after sign-out.</p>",
+        );
+        $("loginForm").onsubmit = async (e) => {
+          e.preventDefault();
+          const input = $("access"),
+            button = $("submitLogin"),
+            error = $("cloudError");
+          const password = input.value;
+          if (create && password.trim().length < 15)
+            return (error.textContent = "Use at least 15 characters.");
+          if (create && password !== $("confirmPassword").value)
+            return (error.textContent = "The passwords don’t match.");
+          if (button.disabled) return;
+          button.disabled = true;
+          error.textContent = "";
+          try {
+            const code = await passwordCode(password, setup.salt);
+            if (create) await callCloud("/setup", "POST", { code });
+            await callCloud("/login", "POST", { code });
+            input.form.reset();
+            closeBox();
+            await startCloud();
+          } catch (err) {
+            error.textContent =
+              err.message +
+              (create ? " If setup finished, refresh and sign in." : "");
+          } finally {
+            button.disabled = false;
+          }
+        };
+        return true;
+      }
+      async function cloudPanel() {
+        if (!session && (await passwordPanel())) return;
         show(
           session ? "Server sync" : "Connect to Tits",
           (session ? "<p>" + esc(cloud.textContent) + "</p>" : "") +
@@ -4736,7 +4827,9 @@
         navigator.serviceWorker
           .register("/sw.js")
           .catch(() => warn("Offline installation unavailable."));
-      startCloud();
+      startCloud().then(() => {
+        if (!session) passwordPanel(true);
+      });
     </script>
   </body>
 </html>

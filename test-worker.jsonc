@@ -7,8 +7,5 @@
     "bindings": [{ "name": "DIARY", "class_name": "Diary" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Diary"] }],
-  "vars": {
-    "FORM_ACCESS": "test-only-placeholder-for-isolated-smoke-testing",
-    "FORM_KEY": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  },
+  "vars": { "FORM_OWNER": "fe29874409b8ce2af6e83f7ad9d54f635d238e7ec31e8708254fe51bb561e901" }
 }

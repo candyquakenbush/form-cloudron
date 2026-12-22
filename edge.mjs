@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Buffer } from "node:buffer";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { codec } from "./seal.mjs";
 import { createApp } from "./app.mjs";
 
@@ -89,6 +89,7 @@ const files = new Set([
   "/source.tar.gz",
 ]);
 const routes = new Set([
+  "/setup",
   "/login",
   "/logout",
   "/records",
@@ -126,18 +127,17 @@ export async function serve(request, env) {
   }
   if (pathname !== "/healthz" && !routes.has(pathname))
     return error(404, "Not found.");
-  if (
-    !env.DIARY ||
-    !env.FORM_ACCESS ||
-    env.FORM_ACCESS.length < 32 ||
-    !/^[a-f0-9]{64}$/i.test(env.FORM_KEY || "") ||
-    env.FORM_ACCESS === env.FORM_KEY
-  )
-    return error(
-      503,
-      "Set the access code and separate encryption key in Cloudflare.",
-    );
-  if (pathname === "/healthz") return Response.json({ ok: true });
+  if (!env.DIARY) return error(503, "Missing diary binding.");
+  if (env.FORM_ACCESS !== undefined || env.FORM_KEY !== undefined) {
+    if (
+      !(env.FORM_ACCESS?.length >= 32) ||
+      !/^[a-f0-9]{64}$/i.test(env.FORM_KEY || "") ||
+      env.FORM_ACCESS === env.FORM_KEY
+    )
+      return error(503, "Check the existing Cloudflare secrets.");
+    if (pathname === "/healthz") return Response.json({ ok: true });
+    if (pathname === "/setup") return info({ mode: "legacy" });
+  }
   try {
     return await env.DIARY.get(env.DIARY.idFromName("personal-v1")).fetch(
       request,
@@ -145,4 +145,115 @@ export async function serve(request, env) {
   } catch {
     return error(502, "Could not reach the diary. Check the Worker settings.");
   }
+}
+
+const hex = /^[a-f0-9]{64}$/;
+const random = () => randomBytes(32).toString("hex");
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+function info(data, extra = {}) {
+  return Response.json(data, {
+    headers: { "Cache-Control": "no-store", ...extra },
+  });
+}
+
+// One owner per deployment. Only the browser whose cookie fingerprint the
+// administrator approved may initialise an empty store.
+export function personalDiary(env, storage) {
+  if (env.FORM_KEY) return makeDiary(env, storage);
+  const origin = env.FORM_ORIGIN;
+  let handle;
+  return async (request) => {
+    const path = new URL(request.url).pathname;
+    const setup = path === "/setup";
+    const account = await storage.get("owner-v1");
+    if (account) {
+      if (account.origin !== origin)
+        return error(403, "Use the original diary address.");
+      if (setup) {
+        if (request.method !== "GET")
+          return error(409, "Already set up. Sign in instead.");
+        return info({ mode: "password", salt: account.salt });
+      }
+      if (path === "/healthz") return info({ ok: true });
+      handle ??= makeDiary(
+        {
+          ...env,
+          FORM_KEY: account.key,
+          FORM_ACCESS: account.signing,
+          passwordVerifier: account.verifier,
+        },
+        storage,
+      );
+      return handle(request);
+    }
+    if (!setup)
+      return error(503, "Finish password setup on the approved device.");
+    if ((await storage.get("diary")) || (await storage.get("wodboard")))
+      return error(409, "Restore the original Cloudflare secrets.");
+    const token = request.headers
+      .get("cookie")
+      ?.match(/(?:^|; *)__Host-tits-setup=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const id = token || random();
+    const fingerprint = digest(origin + ":" + id);
+    const approved = !!token && fingerprint === env.FORM_OWNER;
+    if (request.method === "GET") {
+      return info(
+        approved
+          ? { mode: "create", salt: digest("salt:" + id) }
+          : { mode: "pending", fingerprint },
+        token
+          ? {}
+          : {
+              "Set-Cookie":
+                "__Host-tits-setup=" +
+                id +
+                "; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400",
+            },
+      );
+    }
+    if (
+      !approved ||
+      request.method !== "POST" ||
+      request.headers.get("origin") !== origin ||
+      request.headers.get("content-type") !== "application/json" ||
+      request.headers.get("sec-fetch-site") === "cross-site"
+    )
+      return error(403, "Use the approved browser.");
+    let raw = "";
+    for await (const part of request.body || []) {
+      if (part.length > 512) return error(400, "Invalid setup.");
+      raw += Buffer.from(part).toString();
+      if (raw.length > 512) return error(400, "Invalid setup.");
+    }
+    let code;
+    try {
+      code = JSON.parse(raw)?.code;
+    } catch {}
+    if (typeof code !== "string" || !hex.test(code))
+      return error(400, "Invalid setup.");
+    const created = await storage.transaction(async (tx) => {
+      if (
+        (await tx.get("owner-v1")) ||
+        (await tx.get("diary")) ||
+        (await tx.get("wodboard"))
+      )
+        return false;
+      await tx.put("owner-v1", {
+        origin,
+        key: random(),
+        signing: random(),
+        verifier: digest(code),
+        salt: digest("salt:" + id),
+      });
+      return true;
+    });
+    if (!created) return error(409, "Already set up. Sign in instead.");
+    return info(
+      { ok: true },
+      {
+        "Set-Cookie":
+          "__Host-tits-setup=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
+      },
+    );
+  };
 }

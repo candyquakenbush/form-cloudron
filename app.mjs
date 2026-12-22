@@ -116,9 +116,18 @@ export function createApp(env, store, feed, remote = fetch) {
         if (failures.length >= 10)
           return send(429, { error: "Wait a minute before trying again." });
         const { code } = await json(1024);
-        if (typeof code !== "string" || !equal(code, env.FORM_ACCESS)) {
+        if (
+          typeof code !== "string" ||
+          !(env.passwordVerifier
+            ? equal(hash(code).toString("hex"), env.passwordVerifier)
+            : equal(code, env.FORM_ACCESS))
+        ) {
           failures.push(Date.now());
-          return send(401, { error: "Check your Tits access code." });
+          return send(401, {
+            error: env.passwordVerifier
+              ? "Check your password."
+              : "Check your Tits access code.",
+          });
         }
         cookie(sign(Date.now() + 30 * 86400000), 2592000);
         return send(200, { ok: true });

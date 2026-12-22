@@ -268,3 +268,44 @@ assert.equal(muscleFor("Butterfly (Pec Deck)"),2)
 console.log(
   "WurQ pairing in both orders, repeat uploads, AI drafts, daily edits and kipping workload passed",
 );
+
+// Exercise the same password derivation and form handlers used in the browser.
+const setupDevice = device();
+await new Promise((resolve) => setImmediate(resolve));
+const context = setupDevice("globalThis");
+context.crypto = globalThis.crypto;
+context.TextEncoder = TextEncoder;
+let creating = true;
+const submissions = [];
+context.callCloud = async (path, method, body) => {
+  if (!method && path === "/setup")
+    return { mode: creating ? "create" : "password", salt: "test-salt" };
+  if (method === "POST") {
+    submissions.push({ path, body });
+    creating = false;
+  }
+  return {};
+};
+context.startCloud = async () => {};
+await setupDevice("passwordPanel()");
+assert.match(setupDevice('$("sheet").innerHTML'), /Choose a password/);
+setupDevice(
+  '$("access").form = {reset(){}}; $("access").value = "sample password for tests"',
+);
+const submitPassword = () =>
+  setupDevice('$("loginForm").onsubmit({preventDefault(){}})');
+await submitPassword();
+assert.equal(submissions.length, 0);
+setupDevice('$("confirmPassword").value = $("access").value');
+await submitPassword();
+await setupDevice("passwordPanel()");
+assert.match(setupDevice('$("sheet").innerHTML'), /Sign in to Tits/);
+await submitPassword();
+assert.deepEqual(
+  submissions.map((s) => s.path),
+  ["/setup", "/login", "/login"],
+);
+assert.match(submissions[0].body.code, /^[a-f0-9]{64}$/);
+assert.equal(submissions[0].body.code, submissions[2].body.code);
+assert(!JSON.stringify(submissions).includes("sample password"));
+console.log("Password confirmation, setup and repeat login passed");

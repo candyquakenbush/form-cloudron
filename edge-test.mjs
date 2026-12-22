@@ -130,3 +130,46 @@ assert.equal((await call("/records")).status, 502);
 console.log(
   "Worker adapter, encrypted persistence, conflicts, provider mocks and feed isolation passed",
 );
+
+import { personalDiary } from "./edge.mjs";
+map.clear();
+delete env.FORM_ACCESS;
+delete env.FORM_KEY;
+const fresh = { FORM_ORIGIN: origin };
+handler = personalDiary(fresh, storage);
+session = "";
+const pending = await call("/setup");
+const browser = pending.headers.get("set-cookie").split(";")[0];
+const { fingerprint } = await pending.json();
+const proof = { code: randomBytes(32).toString("hex") };
+assert.equal((await call("/setup", proof, { cookie: browser })).status, 403);
+fresh.FORM_OWNER = fingerprint;
+assert.equal((await call("/setup", proof)).status, 403);
+session = browser;
+assert.equal(
+  (await call("/setup", proof, { origin: "https://wrong.invalid" })).status,
+  403,
+);
+assert.equal((await call("/setup", { code: "short" })).status, 400);
+const setup = await (await call("/setup")).json();
+assert.equal(setup.mode, "create");
+assert.equal((await call("/setup", proof)).status, 200);
+assert.equal((await call("/setup", proof)).status, 409);
+assert(!JSON.stringify(map.get("owner-v1")).includes(proof.code));
+session = "";
+assert.equal((await call("/records")).status, 401);
+assert.equal(
+  (await call("/login", { code: map.get("owner-v1").signing })).status,
+  401,
+);
+assert.equal((await call("/login", { code: "wrong" })).status, 401);
+session = (await call("/login", proof)).headers.get("set-cookie").split(";")[0];
+assert.equal((await put(null)).status, 200);
+handler = personalDiary({ FORM_ORIGIN: origin }, storage);
+assert.equal((await (await call("/setup")).json()).salt, setup.salt);
+assert.deepEqual((await (await call("/records")).json()).data, data);
+map.delete("owner-v1");
+assert.equal((await call("/setup", proof, { cookie: browser })).status, 409);
+console.log(
+  "Owner approval, password sign-in, restart and overwrite protection passed",
+);
