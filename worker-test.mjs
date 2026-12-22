@@ -1,10 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run with workerd test test-worker.jsonc. This is a separate local namespace.
 import app, { Diary } from "./worker.mjs";
+import { complete, configured } from "./providers.mjs";
 export { Diary };
 export default {
   async test(ctrl, env) {
     const origin = "https://test.example.invalid";
+    // Construct the real provider request under workerd without sending it.
+    const [router] = configured({
+      OPENROUTER_MODEL: "openrouter/free",
+      OPENROUTER_API_KEY: "test-only",
+    });
+    const simulated = await complete(
+      async (url, options) => {
+        const request = new Request(url, options);
+        if (request.redirect !== "error") throw Error("Unsafe provider redirect");
+        return Response.json({
+          choices: [{ finish_reason: "stop", message: { content: "ok" } }],
+        });
+      },
+      router,
+      "test",
+      { schema: {} },
+      "sample",
+    );
+    if (simulated !== "ok") throw Error("Provider request");
     let cookie = "";
     const send = (path, method = "GET", body) =>
       app.fetch(
