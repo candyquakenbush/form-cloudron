@@ -2869,6 +2869,7 @@
                 ? [
                     D(k).actual,
                     D(k).note,
+                    db.wu.find((w) => w.date === k)?.text,
                     ...db.h
                       .filter((h) => h.date === k)
                       .flatMap((h) => h.ex.map((e) => e[0])),
@@ -2884,7 +2885,8 @@
                 ? "V-taper"
                 : "") || "",
           press = /bench|jerk|dip|incline|push press|hspu/i,
-          pull = /chin.up|pulldown|pull.up|muscle.up/i,
+          pull =
+            /chin.?up|pulldown|pull.?up|muscle.?up|kipping|butterfly (?:c2b|ctb)|\bc2b\b|chest.to.bar/i,
           delts = /lateral raise|jerk|hspu/i,
           match = [pull, press, delts, /curl/i, /supported row/i, press],
           short = min < 35;
@@ -3093,6 +3095,7 @@
           d.actual = append ? (d.actual || "Session") + " + " + a : a;
           d.note = append ? [d.note, n].filter(Boolean).join(" · ") : n;
           d.status = "Done";
+          d.classLogged = true;
           delete d.setReview;
           delete d.train;
           commit();
@@ -3102,7 +3105,7 @@
       function wurq() {
         show(
           "WurQ",
-          '<p>One summary is enough. Include the result, load and anything you scaled.</p><input type=date id=wd value="' +
+          '<p>Use the class date. WurQ adds performance details to that day without adding sets to a completed training log. Saving replaces the previous WurQ report for that date.</p><input type=date id=wd value="' +
             day +
             '"><textarea id=wr rows=4 placeholder="Rounds, loads and pacing…"></textarea>' +
             btn("Save result", "saveWu()", "primary") +
@@ -3110,16 +3113,24 @@
             "<small>Screenshot analysis needs the optional AI connection. In local mode enter the key figures above.</small>",
         );
       }
+      function attachWurq(k, t) {
+        const d = D(k);
+        d.classLogged ??=
+          d.status === "Done" &&
+          (!!d.note?.trim() ||
+            (!db.wu.some((x) => x.date === k) && !!d.actual));
+        db.wu = db.wu.filter((x) => x.date !== k);
+        db.wu.unshift({ date: k, text: t.trim() });
+        if (d.status !== "Done") delete d.train;
+        d.status = "Done";
+        delete d.setReview;
+        d.actual ||= W(k)?.title || "WurQ";
+      }
       function saveWu() {
         let k = $("wd").value,
           t = $("wr").value.trim();
         if (!k || !t) return;
-        db.wu = db.wu.filter((x) => x.date !== k);
-        db.wu.unshift({ date: k, text: t });
-        D(k).status = "Done";
-        delete D(k).setReview;
-        if (!D(k).actual) D(k).actual = W(k)?.title || "WurQ";
-        delete D(k).train;
+        attachWurq(k, t);
         day = k;
         commit();
         editSets(k);
@@ -3328,7 +3339,16 @@
         ["Triceps", 0, 4, "Secondary · direct", ""],
         ["Upper traps", 0, 0, "No extra work", ""],
       ];
+      function dynamicPull(label) {
+        return (
+          /\b(?:kip(?:ping|ped)?|butterfly)\b/i.test(label) &&
+          /pull[ -]?up|chin[ -]?up|chest[ -]to[ -]bar|\b(?:c2b|ctb|pu)s?\b/i.test(
+            label,
+          )
+        );
+      }
       function muscleFor(label) {
+        if (dynamicPull(label)) return -1;
         const s = label.toLowerCase().replace(/[-_]/g, " ");
         if (
           /warm ?up|kipping|butterfly pull|muscle up|upright row|rower|rowing|calorie|ski erg|high pull|clean|jerk|thruster|snatch|reverse curl|leg curl|hamstring|wrist|rear delt raise|push press|shoulder press|overhead press|handstand/.test(
@@ -3394,7 +3414,23 @@
         const logged = d.status === "Done",
           result = db.wu.find((x) => x.date === k);
         if (logged) noteSets(d.note, (l, n) => add(1, l, n));
-        if (result) noteSets(result.text, (l, n) => add(2, l, n));
+        const paired =
+          !!result &&
+          (d.classLogged === true ||
+            !!d.note?.trim() ||
+            seen.size > 0 ||
+            (logged &&
+              d.classLogged === undefined &&
+              !!d.actual &&
+              d.actual !== "WurQ"));
+        if (result && !paired) noteSets(result.text, (l, n) => add(2, l, n));
+        const kipping = [
+          logged && d.note,
+          logged && d.actual,
+          result?.text,
+          ...lines.map((x) => x.label),
+        ].some((x) => x && dynamicPull(x));
+
         const automatic = sums.map((row) => Math.max(...row));
         const counts = automatic.map((n, i) =>
           Number.isInteger(d.setTotals?.[i]) &&
@@ -3404,7 +3440,7 @@
             : n,
         );
         const overlap = sums.some((row) => row.filter(Boolean).length > 1);
-        const signature = JSON.stringify([logged, !!result, sums]);
+        const signature = JSON.stringify([logged, !!result, sums, paired]);
         const review =
           (logged || !!result || overlap) && d.setReview !== signature;
         return {
@@ -3413,6 +3449,8 @@
           counts,
           automatic,
           overlap,
+          paired,
+          kipping,
           review,
           sums,
           logged,
@@ -3442,6 +3480,7 @@
           start: dates[0],
           end: dates[6],
           groups,
+          kippingPullDays: days.filter((d) => d.kipping).map((d) => d.k),
           review: days.filter((x) => x.review).map((x) => x.k),
         };
       }
@@ -3550,6 +3589,11 @@
                 )
               : "") +
             rows +
+            (v.kippingPullDays.length
+              ? "<p class=sub>Pulling workload · " +
+                v.kippingPullDays.map(short).join(", ") +
+                ". Kipping and butterfly pull-ups add no direct sets.</p>"
+              : "") +
             "<div class=setNext><b>" +
             (next ? "Options if fresh" : "No extra sets needed") +
             "</b><p>" +
@@ -3572,7 +3616,7 @@
                 esc(hevyStatus()) +
                 "</p>"
               : "") +
-            "<details><summary>How sets are counted</summary><p>Monday to Sunday. Only completed work counts. Check the figures after class. Review any light sets and scaled movements. No automatic credit for WOD rounds, planned classes or warm-ups.</p><p>One primary group per exercise. Pull-ups and pulldowns count for lats, rows for upper/mid-back, presses for chest. Arms and traps need direct work. If two sources cover the same muscle on one day, the higher count wins. Edit the day total if they were separate sessions.</p><p>Starting ranges for the first 8–12 weeks of 2027. Review them after that block.</p></details>",
+            "<details><summary>How sets are counted</summary><p>Monday to Sunday. Only completed work counts. Check the figures after class. Review any light sets and scaled movements. No automatic credit for WOD rounds, planned classes or warm-ups.</p><p>One primary group per exercise. Strict pull-ups and pulldowns count for lats, rows for upper/mid-back, presses for chest. Arms and traps need direct work. Kipping and butterfly pull-ups count as pulling workload only. WurQ adds no sets on a day with a completed training log or Hevy workout. On its own, WurQ can supply explicit working sets for review. If Hevy and the training log overlap, the higher count wins for each muscle. Edit the day total if they were separate sessions.</p><p>Starting ranges for the first 8–12 weeks of 2027. Review them after that block.</p></details>",
         );
       }
       function editSets(k) {
@@ -3590,6 +3634,12 @@
               : "") +
             (entry.note ? "<p>" + esc(entry.note) + "</p>" : "") +
             (d.result ? "<p>WurQ · " + esc(d.result.text) + "</p>" : "") +
+            (d.paired
+              ? "<p class=sub>WurQ is attached to this day for performance only. No extra sets added. For separate sessions, enter the combined totals below.</p>"
+              : "") +
+            (d.kipping
+              ? "<p class=sub>Kipping and butterfly pull-ups count towards pulling workload only. They add no direct lat or biceps sets.</p>"
+              : "") +
             (d.lines.length
               ? "<details open><summary>Counted sources</summary>" +
                 d.lines
@@ -3598,7 +3648,11 @@
                       "<p class=sub>" +
                       esc(x.source + " · " + x.label) +
                       " → " +
-                      (x.i < 0 ? "Unassigned" : muscles[x.i][0] + " × " + x.n) +
+                      (dynamicPull(x.label)
+                        ? "Pulling workload only"
+                        : x.i < 0
+                          ? "Unassigned"
+                          : muscles[x.i][0] + " × " + x.n) +
                       "</p>",
                   )
                   .join("") +
@@ -4294,7 +4348,9 @@
             week: week(day).map((k) => [k, W(k), D(k)]),
             recent: rolling().map((k) => [k, D(k)]),
             hevy: db.h.slice(0, 4),
-            wurq: db.wu.slice(0, 3),
+            wurq: db.wu
+              .slice(0, 3)
+              .map((w) => ({ ...w, performanceOnly: daySets(w.date).paired })),
             chat: db.chat.slice(-8).filter((m) => !m.local),
           };
         let r = await fetch("/coach", {
@@ -4343,11 +4399,11 @@
           );
         if (typeof a.wurq === "string" && a.wurq)
           rows.push(
-            "<label>WurQ summary (replaces this date’s result)<textarea id=uDraft rows=3>" +
+            "<label>WurQ summary (updates this date’s result without duplicating class sets)<textarea id=uDraft rows=3>" +
               esc(a.wurq) +
               "</textarea></label>",
           );
-        if (typeof a.log === "string" && a.log)
+        if (!a.wurq && typeof a.log === "string" && a.log)
           rows.push(
             "<label>Completed work<textarea id=lDraft rows=3>" +
               esc(a.log) +
@@ -4378,20 +4434,20 @@
             });
           }
           if ($("wDraft")?.value) db.weights[day] = +$("wDraft").value;
-          if ($("uDraft")?.value) {
-            db.wu = db.wu.filter((x) => x.date !== day);
-            db.wu.unshift({ date: day, text: $("uDraft").value });
-          }
-          if ($("lDraft")?.value || $("uDraft")?.value) {
+          const report = $("uDraft")?.value?.trim(),
+            log = $("lDraft")?.value?.trim();
+          if (report) attachWurq(day, report);
+          else if (log) {
             d.status = "Done";
+            d.classLogged = true;
             delete d.setReview;
             delete d.train;
             d.actual = d.actual || W()?.title || "Training";
-            d.note = [d.note, $("lDraft")?.value].filter(Boolean).join(" · ");
+            d.note = [d.note, log].filter(Boolean).join(" · ");
           }
           commit();
           say("Saved for " + short(day) + ". " + left());
-          if ($("lDraft")?.value || $("uDraft")?.value) editSets(day);
+          if (report || log) editSets(day);
         };
       }
       $("composer").onsubmit = async (e) => {

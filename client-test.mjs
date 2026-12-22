@@ -219,3 +219,52 @@ auto(
 await auto("checkHevy()");
 auto("assert.equal(requestsMade,1)");
 console.log("Optional Hevy refresh and repeat check passed");
+const paired = device();
+paired(`
+day="2025-01-02"
+const report="Bench press 8 × 8, pull-ups 5 × 10, 90% pacing"
+const totals=()=>daySets(day).counts.join(",")
+const recordClass=()=>{
+ logClass()
+ $("actual").value="CrossFit"
+ $("note").value="Bench press 3 × 8, kipping pull-ups 5 × 10"
+ $("logForm").onsubmit({preventDefault(){}})
+}
+recordClass()
+assert.equal(totals(),"0,0,3,0,0,0,0")
+D().train=true
+$("wd").value=day;$("wr").value=report
+saveWu()
+assert.equal(totals(),"0,0,3,0,0,0,0")
+assert(D().train)
+assert($("sheet").innerHTML.includes("performance only"))
+assert(daySets(day).paired)
+assert.equal(weeklySets().kippingPullDays.length,1)
+volumeView()
+assert($("sheet").innerHTML.includes("Pulling workload"))
+draft({wurq:report,log:"Bench press 8 × 8"})
+assert(!$("sheet").innerHTML.includes("id=lDraft"))
+$("uDraft").value=report+" updated"
+$("draftForm").onsubmit({preventDefault(){}})
+assert.equal(db.wu.length,1)
+assert.equal(totals(),"0,0,3,0,0,0,0")
+assert.equal(D().note,"Bench press 3 × 8, kipping pull-ups 5 × 10")
+day="2025-01-03"
+attachWurq(day,report)
+assert.equal(totals(),"5,0,8,0,0,0,0")
+recordClass()
+assert.equal(totals(),"0,0,3,0,0,0,0")
+D().setTotals={2:6}
+attachWurq(day,report)
+assert.equal(totals(),"0,0,6,0,0,0,0")
+assert.equal(db.wu.length,2)
+day="2025-01-04"
+db.h=[{date:day,title:"Strength",ex:[["Strict pull-up",[[0,8],[0,6]]],["Pull Up (Butterfly)",[[0,10]]]]}]
+attachWurq(day,report)
+assert.equal(totals(),"2,0,0,0,0,0,0")
+assert(daySets(day).kipping)
+assert.equal(muscleFor("Butterfly (Pec Deck)"),2)
+`);
+console.log(
+  "WurQ pairing in both orders, repeat uploads, AI drafts, daily edits and kipping workload passed",
+);

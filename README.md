@@ -11,7 +11,7 @@ Use Cloudron 10 or later with the Cloudron CLI and a Docker registry accessible 
 ```sh
 cloudron login my.example.org
 docker login registry.example.org
-IMAGE=registry.example.org/apps/form:0.4.0
+IMAGE=registry.example.org/apps/form:0.4.1
 docker build -t "$IMAGE" .
 docker push "$IMAGE"
 cloudron install --image "$IMAGE" --location form.example.org
@@ -109,6 +109,6 @@ Open **Weekly sets** from the overview, Progress or the phone chat, or type **we
 
 **Refresh Hevy** fetches the latest ten workouts when Hevy is configured. The app keeps older imported sessions. Warm-ups and sets without positive reps are excluded from new Hevy imports. In the training log, use one movement per line or separate them with commas, for example “Bench press 3 × 8, lateral raises 2 × 15”. Review the proposed daily totals after logging. Complex workout descriptions, effort and variations in technique need your judgement. A WOD alone never adds sets.
 
-Each recognised exercise has one primary group. For each day and muscle, the highest of the totals from Hevy, completed notes and WurQ is used. Review separate sessions on the same day and enter the combined number if needed. An override replaces the whole day's total for that muscle until cleared. Empty fields keep automatic counting. Manual corrections are saved with the diary. Normal server sync requires the diary to have nutrition targets set. Weekly summaries are included in coaching requests when AI is enabled.
+Each recognised exercise has one primary group. Kipping and butterfly pull-ups flag pulling workload and add no automatic direct sets. For each day and muscle, the higher of Hevy and completed notes is used. WurQ attaches by date as performance context whenever a training log or Hevy workout exists. Only a standalone WurQ result can suggest explicit working sets. One WurQ summary is kept per date. Review separate sessions on the same day and enter the combined number if needed. An override replaces the whole day's total for that muscle until cleared. Empty fields keep automatic counting. Manual corrections are saved with the diary. Normal server sync requires the diary to have nutrition targets set. Weekly summaries are included in coaching requests when AI is enabled.
 
 Turn on **Auto-refresh** in Weekly sets to check Hevy on this device when the app opens or returns to the foreground. This requires an active, synced diary, configured Hevy access and no open editor. Automatic attempts are at least 15 minutes apart. Use the manual button for an immediate check.
