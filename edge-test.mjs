@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { makeDiary, serve } from "./edge.mjs";
 const origin = "https://test.example.invalid";
@@ -168,6 +168,44 @@ assert.equal((await put(null)).status, 200);
 handler = personalDiary({ FORM_ORIGIN: origin }, storage);
 assert.equal((await (await call("/setup")).json()).salt, setup.salt);
 assert.deepEqual((await (await call("/records")).json()).data, data);
+
+{
+// A linked plugin can see set counts and meal fields only.
+storage.delete=k=>map.delete(k);
+const secret=randomBytes(32).toString("hex");
+const tool=(name,args={})=>serve(new Request(origin+"/diary-plugin",{
+ method:"POST",headers:{authorization:"Bearer "+secret,"content-type":"application/json"},body:JSON.stringify({name,args})
+}),env);
+const fingerprint=createHash("sha256").update(secret).digest("hex");
+assert.equal((await tool("weekly_sets")).status,401);
+assert.equal((await call("/diary-link",{fingerprint},{cookie:""})).status,401);
+assert.equal((await call("/diary-link",{fingerprint})).status,200);
+const date="2025-02-02", prior=await (await call("/records")).json();
+Object.assign(prior.data,{chat:["hidden"],days:{},wu:[],h:[{date,ex:[["Lateral raise",[[1,12],[1,13]]]]}]});
+assert.equal((await call("/records",prior,{},"PUT")).status,200);
+const week=await (await tool("weekly_sets",{date})).json();
+assert.equal(week.start,date);
+assert.equal(week.groups[1].left,4);
+assert(!JSON.stringify(week).includes("hidden"));
+assert.equal((await tool("records")).status,400);
+const sample={date,action:"add",title:"Breakfast",ingredients:[{name:"Oats",protein_g:4,carbs_g:15,fat_g:1}],
+revision:(await (await tool("daily_meals",{date})).json()).revision};
+const added=await (await tool("change_meal",sample)).json();
+assert.equal(added.total.kcal,85);
+assert.equal((await tool("change_meal",sample)).status,409);
+sample.revision=added.revision;
+assert.equal((await tool("change_meal",sample)).status,409);
+sample.ingredients[0].stated_kcal=60;
+const edited=await (await tool("change_meal",{...sample,position:1,action:"replace"})).json();
+assert.equal(edited.total.kcal,60);
+assert.equal(edited.meals.length,1);
+const removed=await (await tool("change_meal",{date,revision:edited.revision,position:1,action:"bin"})).json();
+assert.equal(removed.meals.length,0);
+assert.equal((await (await call("/records")).json()).data.bin[0].value.cal,60);
+await call("/diary-link",{fingerprint:null});
+assert.equal((await tool("daily_meals")).status,401);
+console.log("Plugin isolation, weekly read, add, replay, correction, bin and revocation passed");
+}
 map.delete("owner-v1");
 assert.equal((await call("/setup", proof, { cookie: browser })).status, 409);
 console.log(

@@ -58,7 +58,7 @@ const nutritionInstructions = `Food actions refer to the current message only. F
   "meal {title,cal,pro} (total kcal and grams of protein numbers)",
   "meal {title,ingredients} with one item per portion. Include the portion in name. Provide grams of protein, carbohydrate and fat for that portion, not per 100 g. Use stated_kcal ONLY for explicit calories supplied by the user, a saved meal or a label, adjusted for portion size. For those items carbs and fat may be null. For estimates always set stated_kcal to null and supply all three macros. Never add a total as an ingredient. Ask if quantities or label text are unclear. Leave totals to the app, do not include totals in the reply"
 );
-function calculateMeal(meal) {
+export function calculateMeal(meal) {
   const valid = n => Number.isFinite(n) && n >= 0;
   const items = meal?.ingredients;
   if (typeof meal?.title !== "string" || !meal.title.trim() ||

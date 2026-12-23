@@ -43,7 +43,7 @@ export function encryptedStore(env, storage, feed = false) {
 }
 export function makeDiary(env, storage, remote = fetch) {
   const route = createApp(
-    env,
+    { ...env, pluginStore: storage },
     encryptedStore(env, storage),
     encryptedStore(env, storage, true),
     remote,
@@ -98,6 +98,8 @@ const routes = new Set([
   "/hevy",
   "/wodboard",
   "/wodboard/pair",
+  "/diary-plugin",
+  "/diary-link",
 ]);
 function error(status, message) {
   return Response.json(
