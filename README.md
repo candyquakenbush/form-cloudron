@@ -107,7 +107,7 @@ Chrome stores a write-only key locally. **Disconnect** stops checks and clears t
 
 ## Weekly sets
 
-Open **Weekly sets** from the overview, Progress or the phone chat, or type **weekly sets**. The selected week runs Monday to Sunday. Starting ranges are defined in the muscles list in public/index.html. They apply to every week, including historical weeks, until changed. Review the starting ranges after the first 8–12 weeks of 2027.
+Open **Weekly sets** from the overview, Progress or the phone chat, or type **weekly sets**. The selected week runs Sunday to Saturday. Diary shows Neon Programming with guidance for each class. Tap a workout for the reason and full text. Starting ranges are defined in the muscles list in public/index.html. They apply to every week, including historical weeks, until changed. Review the starting ranges after the first 8–12 weeks of 2027.
 
 **Refresh Hevy** fetches the latest ten workouts when Hevy is configured. The app keeps older imported sessions. Warm-ups and sets without positive reps are excluded from new Hevy imports. In the training log, use one movement per line or separate them with commas, for example “Bench press 3 × 8, lateral raises 2 × 15”. Review the proposed daily totals after logging. Complex workout descriptions, effort and variations in technique need your judgement. A WOD alone never adds sets.
 

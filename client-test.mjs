@@ -131,15 +131,15 @@ const volume = device();
 volume(`
 day='2025-01-01'
 const current=()=>weeklySets(day),numbers=()=>current().groups.map(g=>g.done).join(',')
-assert.equal(current().start,"2024-12-30")
-assert.equal(current().end,"2025-01-05")
+assert.equal(current().start,"2024-12-29")
+assert.equal(current().end,"2025-01-04")
 assert.equal(current().groups.map(g=>g.left).join(','),'8,6,8,4,2,0,0')
 db.wods[day]={title:"Bench press",text:"Bench press 6 × 5"}
 D().status="Class";D().note="Bench press 6 × 5"
 assert.equal(numbers(),"0,0,0,0,0,0,0")
 const lift=(label,n)=>[label,Array.from({length:n},()=>[20,10])]
 const workout={date:day,id:"abc",title:"Upper",ex:[lift("Lat Pulldown (Cable)",4),lift("Incline Bench Press (Barbell)",3),lift("Lateral Raise (Dumbbell)",4),lift("Pec Deck",2),lift("Bicep Curl",2),lift("Chest-supported row",3),lift("Leg Curl",4),lift("Push Press",5),["Pull Up",[[null,0],[null,null]]]]}
-db.h=[workout,workout,{...workout,id:"past",date:"2024-12-29"},{...workout,id:"next",date:"2025-01-06"}]
+db.h=[workout,workout,{...workout,id:"past",date:"2024-12-28"},{...workout,id:"next",date:"2025-01-05"}]
 assert.equal(numbers(),"4,4,5,3,2,0,0")
 D().status="Done";D().note="Lat pulldown × 4, incline DB press × 3, pec deck × 2, kipping pull-ups 5 x 10"
 db.wu=[{date:day,text:"7 rounds, AMRAP 20, 5 sets bench press"}]
@@ -356,3 +356,31 @@ undoEntry();assert.equal(tot()[0],0);
 draw();assert($("simple").innerHTML.includes("Completed training"));assert($("simple").innerHTML.includes("Neon Programming"));
 `);
 console.log("History import, named workouts, overlap, diary and undo passed");
+const guideTest=device();
+guideTest(`
+day="2025-01-01";
+const dates=week(day);
+assert.equal(dates.join(","),"2024-12-29,2024-12-30,2024-12-31,2025-01-01,2025-01-02,2025-01-03,2025-01-04");
+assert.equal(weekStart("2026-12-23"),"2026-12-20");
+assert.equal(weekStart("2026-12-27"),"2026-12-27");
+assert.equal(weekStart("2026-12-26"),"2026-12-20");
+assert.equal(parseWeek("Sunday\\nRow\\nMonday\\nRun",day).map(x=>x.key).join(","),"2024-12-29,2024-12-30");
+db.h=[{id:"sun",date:dates[0],title:"Upper body",ex:[["Lat pulldown",[[35,10],[35,9]]]]}];
+D(dates[1]).neon=[["CrossFit",[["Back Squat","5 x 3"]]]];
+assert.equal(weeklySets().groups[0].done,2);
+assert.equal(weeklySets("2024-12-28").groups[0].done,0);
+["Bike","Back Squat","Bench press","Wall balls and thrusters","Burpees and running","Bike"].forEach((text,i)=>db.wods[dates[i]]={title:"WOD",text});
+const list=trainingWeek(day,day);
+assert.equal(list.map(x=>x.tag).join(","),"Trained,Logged,Not logged,Prioritise,Skip,Optional,");
+assert(list[3].label.includes("Thrusters"));
+assert(list[4].reason.includes("recovery"));
+assert.equal(list[6].label,"No programme imported");
+D(day).status="Rest";assert.equal(trainingWeek(day,day)[3].tag,"Rest");
+draw();
+assert(!$("simple").innerHTML.includes("Plan week"));
+assert(!$("simple").innerHTML.includes("Add WOD"));
+assert($("simple").innerHTML.includes("Sun 29 Dec – Sat 4 Jan"));
+assert(htmlForGuide());
+function htmlForGuide(){return neonGuide(list).includes('class="verdict attend"')}
+`);
+console.log("Sunday start, weekday parsing, set boundaries and Neon class guidance passed");
