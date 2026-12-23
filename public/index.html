@@ -1692,19 +1692,18 @@
     @media(max-width:900px){body:has(#msg:focus) #workspace #brief,body:has(#msg:focus) #coachNote,body:has(#msg:focus) header{display:none!important}#workspace:has(#msg:focus) .dock{padding-bottom:4px}}
     .spanWeek{font-size:13px;font-weight:600;color:#675e70;margin:20px 0 0}
     #simple #neonGuide{margin:4px 0 8px}
-    #simple .schedule summary,.emptyDay{display:grid;grid-template-columns:65px minmax(0,1fr) auto;gap:8px;align-items:center;line-height:1.38}
+    #simple .schedule summary,.emptyDay{display:grid;grid-template-columns:45px minmax(0,1fr) auto 10px;gap:5px;white-space:nowrap;align-items:center;line-height:1.38}
     #simple .schedule summary::-webkit-details-marker{display:none}
     #simple .schedule details{padding:0}
     #simple .schedule summary,.emptyDay{min-height:48px;padding:9px 0}
     .emptyDay{border-bottom:1px solid #e5ded6;color:#756b7b;font-size:13px}
     .when{font-size:12px;font-weight:600}
-    .focus{font-size:14px}
-    summary .focus:after{content:' ›';color:#80649a}
-    details[open] .focus:after{content:' ⌄'}
-    .verdict{font-size:11.5px;font-weight:600;display:inline-block;border-radius:18px;background:#ece6f5;color:#534568;padding:5px 8px}
+    .focus{font-size:13px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .chev{grid-column:4;text-align:center;color:#80649a;font-size:18px}
+    details[open] .chev{transform:rotate(90deg)}
+    .verdict{font-size:11px;font-weight:600;display:inline-block;border-radius:18px;background:#ece6f5;color:#534568;padding:5px 8px}
     .verdict.attend{background:#dbead7;color:#295733}
-    .verdict.optional{background:#ffebc4;color:#774712}
-    .verdict.skip{background:#f6dfd6;color:#833a25}
+    @media(max-width:400px){.schedule .focus{font-size:12px;letter-spacing:-.15px}.schedule .verdict{padding:4px 6px}}
     #simple .schedule details>div p{margin:0 0 12px;padding:10px 12px;background:#eee7f8;color:#493857;border-radius:12px}
   </style>
   <body>
@@ -2372,6 +2371,49 @@
         }
         return grouped;
       }
+      function weighInBatch(raw) {
+        const rows=JSON.parse(raw), incoming=new Map();
+        if(!Array.isArray(rows)||!rows.length||rows.length>4000)throw Error();
+        for(const pair of rows){
+          if(!Array.isArray(pair)||pair.length!==2)throw Error();
+          const [k,v]=pair;
+          if(typeof k!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(k)||fmt(date(k))!==k||k>today()||
+            !Number.isFinite(v)||v<1||v>500||(incoming.has(k)&&incoming.get(k)!==v))throw Error();
+          incoming.set(k,v);
+        }
+        const add=[],updates=[],keep=[];
+        for(const [k,v] of incoming){
+          const current=db.weights[k],previous=db.boardKg?.[k];
+          if(current===v)continue;
+          if(current===undefined && previous===undefined)add.push([k,v]);
+          else if(current!==undefined&&current===previous)updates.push([k,v]);
+          else keep.push(k);
+        }
+        return {add,updates,keep,count:incoming.size};
+      }
+      function metricImport(){
+        show("Import weigh-ins",'<p>'+Object.keys(db.weights).length+' weigh-ins · '+esc($("cloud").textContent)+'</p><label>WodBoard body metrics<textarea id="metricRows" rows="4" placeholder=\'[["YYYY-MM-DD", 75.5]]\'></textarea></label>'+btn("Preview weigh-ins","metricPreview()")+'<div id="metricPreview"></div>');
+      }
+      function metricPreview(){
+        const box=$("metricPreview"),raw=$("metricRows").value;
+        try{
+          const batch=weighInBatch(raw), changes=batch.add.concat(batch.updates);
+          box.innerHTML='<p>'+batch.count+' dates · '+batch.add.length+' new · '+batch.updates.length+' updated · '+batch.keep.length+' manual entries protected</p>'+
+            (changes.length?'<button class="primary" id="saveMetric">Save weigh-ins</button>':'')+
+            changes.map(([k,v])=>'<p>'+k+' · '+v+' kg</p>').join("");
+          if(changes.length)$("saveMetric").onclick=async()=>{
+            if(raw!==$("metricRows").value||JSON.stringify(weighInBatch(raw))!==JSON.stringify(batch))return metricPreview();
+            if(!session||busySync||conflict||$("cloud").textContent!=="Synced"){
+              box.textContent="Wait for Synced and preview again.";return;
+            }
+            const old={weights:{...db.weights},boardKg:{...db.boardKg}};
+            db.boardKg??={};
+            for(const [k,v] of changes)db.weights[k]=db.boardKg[k]=v;
+            if(!save()){Object.assign(db,old);return}
+            clearTimeout(timer);closeBox();draw();await syncNow();metricImport();
+          };
+        }catch{box.textContent="Check dates and kilograms. Nothing imported."}
+      }
       function boardImport(){
         const existing=Object.entries(db.days).filter(([k,d])=>d.neon?.length);
         show("Training history",'<p>'+existing.reduce((n,[k,d])=>n+d.neon.length,0)+' sessions on '+existing.length+' dates · '+esc($("cloud").textContent)+'</p><label>WodBoard results<textarea id="boardData" rows="4"></textarea></label>'+btn("Preview results","previewBoard()")+'<div id="boardCheck"></div>');
@@ -2434,11 +2476,11 @@
           '<div class="totals">'+summaryBar()+'</div>'+
           fold('Meals, carbs and fat',d.meals.map((m,i)=>btn(esc(m.title)+' · '+m.cal+' kcal · '+m.pro+' g','meal('+i+')','')).join('')+
           '<p>Carbs '+nutrient('carbs')+' · Fat '+nutrient('fat')+'</p>'+btn('Add food','meal()')+btn(training(day)?'Training day':'Rest day','flip()'))+
-          '<div class="spanWeek">'+short(w[0])+' – '+short(w[6])+'</div>'+neonGuide(guide)+
+          '<div class="spanWeek">'+short(w[0])+' – '+short(w[6])+'</div>'+
           '<h3>Completed training</h3>'+(w.map(workout).join('')||'<p>No sessions logged this week.</p>')+
           btn('All sessions','trainingArchive()','quiet')+'<h3>Weekly sets</h3>'+groups.map(g=>'<div class="setrow"><span>'+g.name+'</span><small>'+g.done+' / '+g.min+(g.max!==g.min?'–'+g.max:'')+'</small><b>'+(g.left?g.left+' left':g.over?'Above range':'✓')+'</b>'+meter(g.done,g.min||g.max)+'</div>').join('')+
           btn('Review sets','volumeView()','quiet')+
-          btn("Progress","historyView()","quiet");
+          btn("Progress","historyView()","quiet")+neonGuide(guide);
       }
       function logNamedWod(text){
         const match=/^(?:i\s+)?(?:did|completed|finished|log(?:ged)?)\s+(?:the\s+)?(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:['’]?s)?\s+(?:wod|class|crossfit)[.! ]*$/i.exec(text);
@@ -2455,12 +2497,147 @@
         recordEntry(k,{performed:w},'Logged '+short(k)+' · '+w.title+'. Loads, scaling and score left open.');
         return true;
       }
+      const mealLabel=m=>m.title+' · '+m.cal+' kcal · '+m.pro+' g protein';
+      function breakdown(m){
+        if(!m.ingredients?.length)return mealLabel(m)+"\nOnly totals were saved for this entry.";
+        return mealLabel(m)+"\n"+m.ingredients.map(i=>{
+          const kcal=i.stated_kcal??(4*i.protein_g+4*i.carbs_g+9*i.fat_g);
+          return '• '+i.name+' · '+Number(kcal.toFixed(2))+' kcal · '+i.protein_g+' g protein'+
+            (i.stated_kcal!=null?' (supplied kcal)':'');
+        }).join("\n");
+      }
+      function choices(title,items,explanation=""){
+        show(title,'<p>'+esc(explanation)+'</p><div class="actions">'+items.map(([label],i)=>'<button id="choice'+i+'">'+esc(label)+'</button>').join("")+'</div>');
+        items.forEach(([,fn],i)=>$("choice"+i).onclick=()=>{closeBox();fn()});
+      }
+      const trainingKeys=["note","actual","classLogged","performed","status","setReview","setTotals","train"];
+      function entries(k){
+        const d=db.days[k]||{}, result=(d.meals||[]).map((value,i)=>({kind:"Meal",k,value,i,label:mealLabel(value)}));
+        if(db.weights[k]!=null)result.push({kind:"Weight",k,value:db.weights[k],label:db.weights[k]+" kg"});
+        if(d.note||d.performed||d.classLogged){
+          const value=Object.fromEntries(trainingKeys.filter(key=>key in d).map(key=>[key,d[key]]));
+          result.push({kind:"Training",k,value,label:[d.actual,d.note].filter(Boolean).join(" · ")||"Training"});
+        }
+        const report=db.wu.find(w=>w.date===k);
+        if(report)result.push({kind:"WurQ",k,value:report,label:report.text});
+        return result;
+      }
+      function removeEntry(entry){
+        const {kind,k,i,label}=entry, d=D(k);
+        if(!entries(k).some(x=>JSON.stringify(x)===JSON.stringify(entry)))return say("That entry changed. Please select it again.");
+        const old=structuredClone(db);
+        (db.bin??=[]).unshift(structuredClone(entry));
+        if(kind==="Meal")d.meals.splice(i,1);
+        if(kind==="Weight"){delete db.weights[k];(db.boardKg??={})[k]=null}
+        if(kind==="Training")for(const key of trainingKeys)delete d[key];
+        if(kind==="WurQ"){
+          db.wu=db.wu.filter(w=>w.date!==k);
+          if(!d.classLogged&&!d.note&&!d.performed){delete d.actual;delete d.status}
+        }
+        if(!save()){db=old;return}
+        undoEntry=()=>restoreEntry(entry);
+        $("undoLog").hidden=false;
+        say("Moved to bin · "+short(k)+" · "+label);
+      }
+      function restoreEntry(entry){
+        const {kind,k,value,i}=entry, d=D(k);
+        const index=(db.bin||[]).findIndex(x=>JSON.stringify(x)===JSON.stringify(entry));
+        if(index<0)return;
+        if(kind!=="Meal"&&entries(k).some(x=>x.kind===kind))return say("There is already an entry for this date. Nothing overwritten.");
+        const old=structuredClone(db);
+        if(kind==="Meal")d.meals.splice(Math.min(i,d.meals.length),0,value);
+        if(kind==="Weight")db.weights[k]=value;
+        if(kind==="Training")Object.assign(d,value);
+        if(kind==="WurQ")attachWurq(k,value.text);
+        db.bin.splice(index,1);
+        if(!save()){db=old;return}
+        undoEntry=null;$("undoLog").hidden=true;
+        say("Restored · "+short(k)+" · "+entry.label);
+      }
+      function binView(){
+        choices("Recently removed",(db.bin||[]).map(x=>["Restore · "+x.k+" · "+x.label,()=>restoreEntry(x)]),
+          db.bin?.length?"Select an entry to restore it.":"Nothing in the bin.");
+      }
+      function removeChoices(k,kind){
+        const list=entries(k).filter(e=>!kind||kind===e.kind);
+        if(!list.length)return say("No matching diary entry on "+short(k)+". Synced workouts stay in their source apps.");
+        choices("Move to bin?",list.map(x=>[x.kind+" · "+x.label,()=>removeEntry(x)]),short(k)+" · Choose one entry. You can restore it in Settings.");
+      }
+      function changesDate(text){
+        const iso=text.match(/\b\d{4}-\d\d-\d\d\b/)?.[0];
+        if(iso)return fmt(date(iso))===iso?iso:null;
+        if(/\byesterday\b/i.test(text))return plus(today(),-1);
+        if(/\b(ago|tomorrow|last week|next week|last (?:mon|tue|wed|thu|fri|sat|sun)|\d{1,2}[/.-]\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/i.test(text))return null;
+        const weekday=text.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i)?.[1];
+        if(!weekday)return day;
+        let k=today();
+        while(date(k).toLocaleDateString('en-GB',{weekday:'long'}).toLowerCase()!==weekday.toLowerCase())k=plus(k,-1);
+        return k;
+      }
+      function diaryRequest(text){
+        if(/^(undo|undo (?:that|last log))\s*[.!]?$/i.test(text)){
+          if(undoEntry)undoEntry();else say("No change to undo. You can restore removed entries from the bin.");
+          return true;
+        }
+        if(/^(?:please )?(?:show |open )?(?:the )?(?:bin|recently removed|restore deleted entries)$/i.test(text)){binView();return true}
+        const deleting=/\b(delete|remove|erase|unlog|take out|drop the duplicate)\b/i.test(text);
+        const summary=/\b(break ?down|itemise|show (?:my |the )?(?:calories|meals|macros))\b/i.test(text);
+        if(!deleting&&!summary)return false;
+        if(deleting&&/\b(exercise|swap|programme|routine|plan|ingredient|from (?:the |my )?(?:meal|breakfast|lunch|dinner|salad|sandwich))\b/i.test(text))return false;
+        if(deleting&&/\b(don.t|do not|never|should|why|what if)\b/i.test(text))return false;
+        if(summary&&!deleting&&/\b(training|workout|wod|gym|sets?|reps?|plan|programming)\b/i.test(text))return false;
+        const k=changesDate(text);
+        if(!k){say("Which date? Please include it as YYYY-MM-DD.");return true}
+        if(deleting){
+          const kind=/\bweigh(t|[ -]?in)?\b/i.test(text)?"Weight":/wurq/i.test(text)?"WurQ":/\b(wod|workout|class|training|session)\b/i.test(text)?"Training":/\b(meal|food|lunch|breakfast|dinner|snack)\b/i.test(text)?"Meal":null;
+          removeChoices(k,kind);return true;
+        }
+        const meals=db.days[k]?.meals||[];
+        if(!meals.length)return false;
+        say(meals.map(breakdown).join("\n\n")+"\n\n"+short(k)+" · "+tot(k)[0]+" kcal · "+tot(k)[1]+" g protein");
+        return true;
+      }
+      function mealDecision(text,a,meals){
+        const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+        const repeat=/\b(another|second helping|again as new|one more|separate meal)\b/i.test(text);
+        const correction=/\b(actually|instead|i meant|amend|correct(?:ion)?|update|edit|change|fix|adjust|revise|replace|it was|that was|closer to|sprinkling|only had|reduce|increase|make (?:it|that))\b/i.test(text);
+        const same=meals.some(m=>norm(m.title)===norm(a.meal.title)||(m.cal===a.meal.cal&&m.pro===a.meal.pro));
+        if(a.mealAction==="replace"||a.editLast||correction||a.ingredientNumber!=null){
+          if(!meals.length)return "missing";
+          const i=a.mealNumber-1;
+          if(a.mealNumber!=null&&(!Number.isInteger(i)||!meals[i]))return "missing";
+          if(a.ingredientNumber!=null&&!meals[i]?.ingredients?.[a.ingredientNumber-1])return "missing";
+          if(a.reviewReplacement)return "choose";
+          if(meals.length===1&&(a.mealAction==="replace"||a.editLast)&&!repeat)return 0;
+          if(meals[i]&&a.mealAction==="replace"&&/\blast (?:entry|meal)\b/i.test(text)&&i===meals.length-1)return i;
+          return "choose";
+        }
+        if(!repeat&&meals.length&&(same||a.mealNumber!=null||(!/\b(ate|had|drank|log|add|lunch|breakfast|dinner|snack|just eaten)\b/i.test(text)&&text.length)))return "review";
+        return "add";
+      }
+      function saveCoachMeal(k,text,a){
+        const meals=D(k).meals, snapshot=JSON.stringify(meals);
+        const apply=i=>{
+          if(JSON.stringify(D(k).meals)!==snapshot)return say("Your diary changed. Please check the meal again.");
+          recordEntry(k,{...a,editLast:false,replaceIndex:i},(i==null?"Saved":"Updated")+" · "+short(k));
+        };
+        const action=mealDecision(text,a,meals);
+        if(action==="missing")return say("I couldn’t match this correction to an existing meal. Nothing added.");
+        if(action==="add")return apply(null);
+        if(typeof action==="number")return apply(action);
+        const options=meals.flatMap((m,i)=>a.ingredientNumber!=null&&i!==a.mealNumber-1?[]:[["Replace · "+mealLabel(m),()=>apply(i)]]);
+        if(action==="review")options.push(["Add as a separate meal",()=>apply(null)]);
+        choices("Which entry?",options,"Proposed · "+mealLabel(a.meal)+". Nothing has changed yet.");
+      }
       let undoEntry=null;
       function recordEntry(k,a,text){
         const d=D(k),before=structuredClone(d),oldWeight=db.weights[k],oldWu=db.wu.find(w=>w.date===k);
         if(a.meal){
           if(a.editLast&&!d.meals.length)return say("Which meal should I change?");
-          d.meals.splice(a.editLast?d.meals.length-1:d.meals.length,1,{...a.meal,est:true});
+          const ix=a.replaceIndex??(a.editLast?d.meals.length-1:d.meals.length);
+          if(!Number.isInteger(ix)||ix<0||ix>d.meals.length)return say("That meal is no longer available.");
+          if(ix<d.meals.length)text+=" · "+d.meals[ix].cal+" → "+a.meal.cal+" kcal";
+          d.meals.splice(ix,1,{...a.meal,est:true});
         }
         if(a.weight)db.weights[k]=a.weight;
         if(a.wurq)attachWurq(k,a.wurq);
@@ -2468,7 +2645,7 @@
           d.status="Done";d.classLogged=true;delete d.train;delete d.setReview;
           if(a.performed)d.performed={title:a.performed.title,text:a.performed.text};
           d.actual ||= a.performed?.title||W(k)?.title||"Training";
-          if(a.log)d.note=[d.note,a.log].filter(Boolean).join(" · ");
+          if(a.log)d.note=a.replaceLog?a.log:[d.note,a.log].filter(Boolean).join(" · ");
         }
         const snapshot=()=>JSON.stringify([db.days[k],db.weights[k],db.wu.find(w=>w.date===k)]);
         const after=snapshot();
@@ -2479,6 +2656,13 @@
           if(a.wurq){db.wu=db.wu.filter(w=>w.date!==k);if(oldWu)db.wu.unshift(oldWu)}
           undoEntry=null;$("undoLog").hidden=true;say('Undone · '+short(k));
         };
+        if(!persist()){
+          db.days[k]=before;
+          if(oldWeight==null)delete db.weights[k];else db.weights[k]=oldWeight;
+          if(a.wurq){db.wu=db.wu.filter(w=>w.date!==k);if(oldWu)db.wu.unshift(oldWu)}
+          undoEntry=null;$("undoLog").hidden=true;
+          return;
+        }
         say(text+(a.meal?'\n'+a.meal.title+' · '+a.meal.cal+' kcal · '+a.meal.pro+' g protein':''));
         $("undoLog").hidden=false;
       }
@@ -2533,6 +2717,8 @@
           '<div class="actions">' +
             [
               ["Import training history","boardImport()"],
+              ["Import weigh-ins","metricImport()"],
+              ["Recently removed","binView()"],
               ["Import Neon programming","importW()"],
               ["Progress", "historyView()"],
               ["Coach memory", "notebook()"],
@@ -2944,9 +3130,10 @@
       function neonGuide(rows) {
         return '<h3 id="neonGuide">Neon Programming</h3><div class="schedule">'+rows.map(({key,tag,tone,label,reason})=>{
           const w=W(key);
-          const head='<span class="when">'+esc(short(key))+'</span><span class="focus">'+esc(label)+'</span>'+(tag?'<b class="verdict '+tone+'">'+tag+'</b>':'');
+          const priority=tag==="Prioritise";
+          const head='<span class="when">'+esc(short(key).split(" ").slice(0,2).join(" "))+'</span><span class="focus">'+esc(label)+'</span>'+(priority?'<b class="verdict attend">Prioritise</b>':'')+(w?'<span class="chev" aria-hidden="true">›</span>':'');
           if(!w)return '<div class="emptyDay">'+head+'</div>';
-          return '<details><summary>'+head+'</summary><div>'+(reason?'<p>'+esc(reason)+'</p>':'')+esc(w.text)+'</div></details>';
+          return '<details><summary>'+head+'</summary><div>'+(priority&&reason?'<p>'+esc(reason)+'</p>':'')+esc(w.text)+'</div></details>';
         }).join("")+"</div>";
       }
       function plan(){
@@ -3419,12 +3606,10 @@
             (m.est === false ? "selected" : "") +
             ">Known values</option></select><button class=primary>Save meal</button> " +
             (i >= 0
-              ? '<button type=button class=danger onclick="D().meals.splice(' +
-                i +
-                ',1);commit()">Remove</button>'
+              ? '<button type=button class=danger onclick="closeBox();removeEntry(entries(day)['+i+'])">Move to bin</button>'
               : "") +
-            "</form><p class=sub>Or type a meal into the conversation. Check estimated portions before saving. Only recognised ingredients are counted. </p><small>" +
-            esc(m.parts) +
+            "</form><small style='white-space:pre-line'>" +
+            esc(m.ingredients?.length?breakdown(m):m.parts) +
             "</small>",
         );
         $("mf").onsubmit = (e) => {
@@ -3435,6 +3620,7 @@
             pro: +$("mp").value,
             est: !!+$("est").value,
           };
+          if(i>=0&&obj.cal===m.cal&&obj.pro===m.pro)obj={...m,...obj};
           D().meals.splice(i < 0 ? D().meals.length : i, i < 0 ? 0 : 1, obj);
           commit();
           say("Saved " + obj.title + ". " + left());
@@ -3864,6 +4050,7 @@
           "Progress",
           setLink() +
             "<h3>Bodyweight</h3>" +
+            (keys.length?'<details><summary>'+keys.length+' weigh-ins · latest '+db.weights[keys[0]]+' kg</summary>'+keys.map(k=>'<p>'+esc(k)+' · '+esc(db.weights[k])+' kg</p>').join("")+'</details>':'') +
             avg
               .map(
                 ([m, n, w]) =>
@@ -4497,11 +4684,15 @@
         }
       }
       async function ask(text, image) {
+        const k0=changesDate(text),mealDay=k0||day;
+        const savedMeals=structuredClone(db.days[mealDay]?.meals||[]);
         let k = day,
           summary = {
-            day,
+            day,mealDay,savedMeals,
+            chat: db.chat.slice(-13,-1).filter(m=>!m.local),
             ...contextNotes(),
             profile: db.profile,
+            weighInsKg: Object.entries(db.weights).sort(([a],[b])=>b.localeCompare(a)).slice(0,40),
             weeklyWorkingSets: weeklySets(),
             classGuide: trainingWeek(),
             relevantHistory: Object.keys(db.days).filter(k=>db.days[k].neon?.length && text.toLowerCase().split(/\W+/).some(x=>x.length>4 && boardSummary(k).toLowerCase().includes(x))).sort().reverse().slice(0,8).map(k=>[k,boardSummary(k)]),
@@ -4513,7 +4704,7 @@
             wurq: db.wu
               .slice(0, 3)
               .map((w) => ({ ...w, performanceOnly: daySets(w.date).paired })),
-            chat: db.chat.slice(-8).filter((m) => !m.local),
+
           };
         let r = await fetch("/coach", {
           method: "POST",
@@ -4529,16 +4720,30 @@
           say("Date changed. No records updated. " + a.reply);
           return;
         }
+        if(a.mealAction==="remove"){
+          if(k0)removeChoices(k0,"Meal");else say("Please specify the date as YYYY-MM-DD.");
+          return;
+        }
         say(a.reply + (a.servedBy === "google/gemini-2.5-flash-lite"
           ? "\n\nAnswered by Gemini 2.5 Flash-Lite (fallback)." : ""));
         const loggable=a.meal||a.weight||a.log||a.wurq;
-        if(!loggable)return;
+        if(!loggable||a.mealAction==="clarify")return;
+        if(/^(?:should|what if|can i|if i|i might|i plan|i may|how many|how much|don.t log|do not log)/i.test(text)||/\b(?:draft|test|without saving|don.t (?:log|save|add)|do not (?:save|log|add))\b/i.test(text))return;
+        if(a.meal){
+          if(!k0||k0>today()||JSON.stringify(savedMeals)!==JSON.stringify(db.days[mealDay]?.meals||[]))return say("Check the date or changed meal before saving. Nothing added.");
+          if(mealDay!==k||a.mealAction==="replace"||a.editLast){delete a.weight;delete a.wurq;delete a.log}
+          return saveCoachMeal(mealDay,text,a);
+        }
+        if(a.log&&k0===k&&D(k).note){
+          const old=D(k).note, apply=replaceLog=>D(k).note===old?recordEntry(k,{log:a.log,replaceLog},"Saved · "+short(k)):say("Training changed. Please check the entry.");
+          return choices("Training log",[["Replace existing note",()=>apply(true)],["Add separate work",()=>apply(false)]],old+" → "+a.log);
+        }
 
         if(/\b(yesterday|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|last week|ago)\b/i.test(text)){
           say("Nothing saved. Select the date in Diary to add this entry.");return;
         }
-        if(/^(?:should|could|would|what if|can i|if i|i might|i plan|i may|how many|how much|don.t log|do not log)/i.test(text)||/\b(?:draft|test|without saving|don.t log|do not (?:save|log))\b/i.test(text))return;
-        if(a.meal||a.log||a.wurq||a.weight)recordEntry(k,a,"Saved · "+short(k));
+        if(k0!==k)return say("Please select the date in Diary. Nothing saved.");
+        if(a.log||a.wurq||a.weight)recordEntry(k,a,"Saved · "+short(k));
       }
       function draft(a) {
         let rows = [],
@@ -4644,6 +4849,7 @@
         $("msg").style.height = "auto";
         clearPic();
         say(text || (image ? "Image attached" : ""), true);
+        if (!image && diaryRequest(text))return;
         if (!image && logNamedWod(text))return;
         if (!online || !db.ai) return local(text);
         $("send").disabled = true;
