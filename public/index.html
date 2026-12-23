@@ -1645,7 +1645,52 @@
         display: none;
       }
     }
-  </style>
+      html,body{overflow:hidden;overscroll-behavior:none}
+    body{position:fixed;inset:0 0 auto;height:var(--visible-height,100dvh);top:var(--vt,0px);background:#fffaf2;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#2b2139}
+    header{position:static;background:none;border:0;flex:none}
+    header>div{width:min(100% - 28px,720px);gap:6px;height:60px}
+    header>div>button:not(#gear),#overview>:not(#simple):not(#welcome),#volumeShortcut,.feed>.spread,#chips,#add{display:none!important}
+    header nav{display:flex;margin-left:auto;background:#f0ebe5;border-radius:30px}
+    header nav button{border:none;font:550 14px system-ui;min-height:42px;padding:0 16px;background:none;border-radius:26px;box-shadow:none}
+    #gear{margin:0;background:none;border:0;box-shadow:none;width:40px}
+    header nav .active{background:#2b2139;color:#fffaf2}
+    body #workspace{display:flex;flex-direction:column;width:min(100%,740px);padding:0;gap:0;min-height:0}
+    #workspace:not(.review) #overview,#workspace.review .feed{display:none!important}
+    #workspace.review #overview{display:block!important;padding:8px 18px calc(35px + env(safe-area-inset-bottom));flex:1;overflow:auto}
+    #workspace .feed{display:flex;flex:1;background:none;border:0;border-radius:0;box-shadow:none;min-height:0}
+    #workspace #brief,.totals{display:grid;grid-template-columns:1fr 1fr;flex:none;gap:18px;padding:10px 0 14px;background:none;border:0;border-radius:0;border-bottom:1px solid #e6dfd8;box-shadow:none;margin:0 18px;font-size:13px;color:#675e70;font-weight:400;text-align:left;align-items:center}
+    #workspace #brief{width:calc(100% - 36px)}
+    #workspace .totals{margin:0}
+    .totals strong,#brief strong{color:#2b2139;font-size:18px}
+    .totals small,#workspace #brief small{display:block;font-size:12px;margin:0 0 3px}
+    .line{display:block;background:#ece5e0;height:5px;border-radius:6px;overflow:hidden;margin-top:6px}
+    .line i{display:block;height:100%;background:#9980ce;border-radius:6px}
+    span:first-child>.line i{background:#e6935d}
+    #workspace #chat{flex:1 1 0;min-height:0;padding:4px 18px 10px;overflow-y:auto;overscroll-behavior:contain}
+    #chat .bubble{background:none;border:0;box-shadow:none;width:fit-content;max-width:100%;padding:0;font-size:16px;line-height:1.5;margin:16px 0;overflow-wrap:anywhere}
+    #chat .mine{margin-left:auto;max-width:87%;border-radius:19px 19px 5px 19px;background:#ede5fa;padding:10px 15px}
+    #workspace .dock{background:none;border:none;flex:none;padding:5px 12px max(9px,env(safe-area-inset-bottom))}
+    #workspace .composer{display:flex;background:white;gap:0;align-items:center;border:1px solid #d6cfd9;box-shadow:0 3px 8px #29203b08;border-radius:28px;padding:5px}
+    #composer button,#composer #cam{display:flex;justify-content:center;align-items:center;width:44px;height:44px;flex:none}
+    #composer #msg{font-size:16px;min-width:0;flex:1;max-height:86px}
+    #coachNote{font-size:13px;line-height:1.45;color:#645574;padding:10px 18px 0}
+    #coachNote:empty{display:none}
+    #undoLog:not([hidden]){display:block;margin:0 auto;background:none;font-size:13px;color:#39644c}
+    #simple h3{font:bold 23px Georgia;margin:23px 0 10px}
+    #simple details{font-size:15px;padding:12px 0;border-bottom:1px solid #e5ded6;overflow-wrap:anywhere}
+    #simple summary{cursor:pointer}
+    #simple details>div{white-space:pre-wrap;padding:10px 0;color:#5f546a}
+    #simple .setrow{display:grid;grid-template-columns:1fr auto 92px;align-items:center;margin:13px 0;font-size:14px}
+    #simple .setrow b{text-align:right;font-weight:500}
+    .setrow .line{grid-column:1/-1}
+    .datebar{display:flex;align-items:center;gap:5px}
+    .datebar input{width:0;flex:1;min-width:0;padding:6px;border:none;background:transparent;font-size:16px}
+    .datebar button,#simple .quiet{background:none;border:none;font-size:14px;padding:8px}
+    .datebar button:not(:nth-child(3)){font-size:22px;min-width:36px}
+    #archiveRows button{display:block;text-align:left;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere;width:100%;padding:12px 0;border-bottom:1px solid #e6dfd8}
+    #simple .quiet{color:#644291}
+    @media(max-width:900px){body:has(#msg:focus) #workspace #brief,body:has(#msg:focus) #coachNote,body:has(#msg:focus) header{display:none!important}#workspace:has(#msg:focus) .dock{padding-bottom:4px}}
+</style>
   <body>
     <div id="notice" hidden></div>
     <header>
@@ -1682,6 +1727,7 @@
             </g></svg
           >Tits
         </div>
+        <nav><button id="chatTab" onclick="if(reviewing)changeView()">Chat</button><button id="diaryTab" onclick="if(!reviewing)changeView()">Diary</button></nav>
         <button
           class="phoneOnly"
           id="phoneMode"
@@ -1708,7 +1754,7 @@
     </header>
     <main id="workspace">
       <div class="dashboard" id="overview" aria-label="Daily overview">
-        <div class="panel" id="welcome">
+        <div id="simple"></div><div class="panel" id="welcome">
           <h3>Welcome to Tits</h3>
           <p>
             Connect to load your records, or import an export from your Mac.
@@ -1736,7 +1782,7 @@
       </div>
       <div class="feed">
         <button id="brief" class="phoneOnly" onclick="openBrief()"></button>
-        <div id="volumeShortcut"></div>
+        <div id="coachNote"></div><div id="volumeShortcut"></div>
         <div class="spread">
           <h3>Coach</h3>
           <button id="latest" hidden aria-label="Jump to latest message">
@@ -1757,7 +1803,7 @@
           aria-label="Coach conversation"
           aria-live="polite"
         ></div>
-        <div class="dock">
+        <div class="dock"><button hidden id="undoLog" onclick="undoEntry?.()">Undo last log</button>
           <div class="quick" id="chips"></div>
           <div id="preview" hidden>
             <img id="photo" /><button onclick="clearPic()">Remove</button>
@@ -2242,7 +2288,7 @@
       const D = (k = day) => (db.days[k] ??= { meals: [] }),
         W = (k = day) => db.wods[k] || programme[k],
         status = (k) =>
-          D(k).status ||
+          (D(k).neon?.length?"Done":D(k).status) ||
           (db.h.some((w) => w.date === k) || db.wu.some((w) => w.date === k)
             ? "Done"
             : ""),
@@ -2280,6 +2326,8 @@
         reviewing = !reviewing;
         $("workspace").className = reviewing ? "review" : "";
         if (reviewing) $("overview").scrollTop = 0;
+        if(!reviewing && day!==today()){day=today();draw()}
+        if(reviewing)simpleDiary();
         updatePhone();
         if (!reviewing && following) window.requestAnimationFrame?.(chatEnd);
       }
@@ -2291,7 +2339,138 @@
         if (!db.targets[0]) return settings();
         changeView();
       }
+      function boardSummary(k) {
+        return (db.days[k]?.neon || []).map(([type,parts])=>
+          (type==="-"?"CrossFit":type)+" · "+parts.map(p=>p.join(" ")).join(" · ")).join("\n");
+      }
+      function parseBoard(raw) {
+        const data=JSON.parse(raw), grouped=new Map();
+        if(!Array.isArray(data)||!data.length||data.length>2500) throw Error();
+        const valid=s=>typeof s==="string"&&s.trim()&&s.length<=3000;
+        for(const [k,type,parts] of data) {
+          if(!/^\d{4}-\d\d-\d\d$/.test(k)||fmt(date(k))!==k||k>today()||!valid(type)||
+            !Array.isArray(parts)||!parts.length||!parts.every(p=>Array.isArray(p)&&p.length===2&&p.every(valid))) throw Error();
+          if(!grouped.has(k))grouped.set(k,[]);
+          const list=grouped.get(k), item=[type,parts];
+          if(!list.some(r=>JSON.stringify(r)===JSON.stringify(item)))list.push(item);
+        }
+        return grouped;
+      }
+      function boardImport(){
+        const existing=Object.entries(db.days).filter(([k,d])=>d.neon?.length);
+        show("Training history",'<p>'+existing.reduce((n,[k,d])=>n+d.neon.length,0)+' sessions on '+existing.length+' dates · '+esc($("cloud").textContent)+'</p><label>WodBoard results<textarea id="boardData" rows="4"></textarea></label>'+btn("Preview results","previewBoard()")+'<div id="boardCheck"></div>');
+      }
+      function previewBoard(){
+        const box=$("boardCheck");
+        try{
+          const raw=$("boardData").value, dates=parseBoard(raw);
+          const changed=[...dates].filter(([k,v])=>JSON.stringify(db.days[k]?.neon)!==JSON.stringify(v));
+          const updates=changed.filter(([k])=>db.days[k]?.neon?.length);
+          const keys=[...dates.keys()].sort();
+          box.innerHTML='<p>'+keys[0]+' to '+keys.at(-1)+'</p><p>'+changed.length+' dates to save · '+(changed.length-updates.length)+' new · '+updates.length+' changed · '+(dates.size-changed.length)+' unchanged</p>'+
+            (changed.length?'<button class="primary" id="boardSave">Save results</button>':'')+
+            changed.map(([k,v])=>'<p>'+short(k)+' '+k.slice(0,4)+' · '+esc(v.map(([t,p])=>t+' '+p.map(x=>x.join(' ')).join(' · ')).join(' / '))+'</p>').join('');
+          if(changed.length)$("boardSave").onclick=async()=>{
+            if(raw!==$("boardData").value)return previewBoard();
+            if(!session||busySync||conflict||$("cloud").textContent!=="Synced"){
+              box.textContent="Wait for Synced and preview again.";return;
+            }
+            const old=structuredClone(db.days);
+            for(const [k,v] of changed)D(k).neon=v;
+            if(!save()){db.days=old;return}
+            clearTimeout(timer);closeBox();draw();await syncNow();boardImport();
+          };
+        }catch{box.textContent="Check the dates and results. Nothing imported."}
+      }
+      function meter(n,g){return '<div class="line"><i style="width:'+Math.min(100,g?100*n/g:0)+'%"></i></div>'}
+      function summaryBar(){
+        return tot().map((n,i)=>'<span><small>'+(i?'Protein':'Calories')+' · '+(day===today()?'Today':short(day))+'</small><strong>'+Math.round(n)+'</strong> / '+goal()[i]+(i?' g':' kcal')+meter(n,goal()[i])+'</span>').join('');
+      }
+      function trainingArchive(){
+        const keys=[...new Set([...Object.keys(db.days),...db.h.map(w=>w.date),...db.wu.map(w=>w.date)])]
+          .filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&status(k)==="Done").sort().reverse();
+        show("Completed training",'<label>Search sessions<input type=search id="archiveSearch" placeholder="Movement, score or date"></label><div id="archiveRows"></div>');
+        const render=()=>{
+          const q=$("archiveSearch").value.toLowerCase();
+          $("archiveRows").innerHTML=keys.map(k=>{
+            const a=D(k),label=[k,boardSummary(k),a.actual,a.note,...db.h.filter(x=>x.date===k).map(x=>x.title),...db.wu.filter(x=>x.date===k).map(x=>x.text)].filter(Boolean).join(' · ');
+            return label.toLowerCase().includes(q)?btn(esc(label),"go('"+k+"')","quiet"):'';
+          }).join("")||"No sessions found.";
+        };
+        $("archiveSearch").oninput=render;render();
+      }
+      function simpleDiary(){
+        const d=D(), w=week(day), groups=weeklySets().groups;
+        const fold=(title,body)=>'<details><summary>'+title+'</summary><div>'+body+'</div></details>';
+        const nutrient=key=>d.meals.length&&d.meals.every(m=>Number.isFinite(m[key]))?Math.round(d.meals.reduce((s,m)=>s+m[key],0))+' g':'–';
+        const workout=k=>{
+          const a=db.days[k]||{}, h=db.h.filter(x=>x.date===k), u=db.wu.find(x=>x.date===k);
+          if(!a.neon?.length&&!h.length&&!u&&a.status!=="Done")return '';
+          const details=[boardSummary(k),a.note,...h.map(x=>x.title+' · '+x.ex.map(([l,s])=>l+' '+s.length+' sets').join(', ')),u&&'WurQ · '+u.text,a.performed?.text&&"Programme · "+a.performed.text].filter(Boolean);
+          return fold('<b>'+short(k)+'</b> &nbsp;'+esc(a.neon?.length?boardSummary(k).slice(0,52)+(boardSummary(k).length>52?'…':''):a.actual||h[0]?.title||'WurQ'),esc(details.join('\n'))+"<br>"+btn("Review sets","editSets('"+k+"')"));
+        };
+        const gap=groups.find(g=>g.left);
+        const upcoming=w.filter(k=>k>=today()&&W(k)&&!status(k)).sort((a,b)=>rank(W(b))-rank(W(a)));
+        const pick=upcoming[0];
+        const tip=pick&&rank(W(pick))>1?'Consider '+short(pick)+' for '+(/squat|deadlift/i.test(W(pick).text)?'lower-body work':/dumbbell/i.test(W(pick).text)?'dumbbell practice':'CrossFit practice')+'. ':'';
+        $("coachNote").textContent=day===today()&&db.targets[0]&&gap&&!needsSync()?
+          tip+gap.name+' · '+gap.left+' sets to your weekly minimum.':'';
+        $("simple").innerHTML='<div class="datebar">'+btn("‹","go(plus(day,-7))")+'<input aria-label="Diary date" type=date value="'+day+'" onchange="if(this.value)go(this.value)">'+btn("Today","go(today())")+btn("›","go(plus(day,7))")+'</div>'+
+          '<div class="totals">'+summaryBar()+'</div>'+
+          fold('Meals, carbs and fat',d.meals.map((m,i)=>btn(esc(m.title)+' · '+m.cal+' kcal · '+m.pro+' g','meal('+i+')','')).join('')+
+          '<p>Carbs '+nutrient('carbs')+' · Fat '+nutrient('fat')+'</p>'+btn('Add food','meal()')+btn(training(day)?'Training day':'Rest day','flip()'))+
+          '<h3>Completed training</h3>'+(w.map(workout).join('')||'<p>No sessions logged this week.</p>')+
+          btn('All sessions','trainingArchive()','quiet')+'<h3>Weekly sets</h3>'+groups.map(g=>'<div class="setrow"><span>'+g.name+'</span><small>'+g.done+' / '+g.min+(g.max!==g.min?'–'+g.max:'')+'</small><b>'+(g.left?g.left+' left':g.over?'Above range':'✓')+'</b>'+meter(g.done,g.min||g.max)+'</div>').join('')+
+          btn('Review sets','volumeView()','quiet')+
+          '<h3>Neon Programming</h3>'+w.map(k=>W(k)?fold('<b>'+short(k)+'</b> &nbsp;'+esc(W(k).title)+(k===pick&&tip?' · Suggested':''),esc(W(k).text)):'').join('')+
+          '<div class="row">'+btn("Add WOD","importW()","quiet")+btn("Plan week","plan()","quiet")+btn("Progress","historyView()","quiet")+'</div>';
+      }
+      function logNamedWod(text){
+        const match=/^(?:i\s+)?(?:did|completed|finished|log(?:ged)?)\s+(?:the\s+)?(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:['’]?s)?\s+(?:wod|class|crossfit)[.! ]*$/i.exec(text);
+        if(!match)return false;
+        const label=match[1].toLowerCase();
+        let k=today();
+        if(label==='yesterday')k=plus(k,-1);
+        else if(label!=='today')while(date(k).toLocaleDateString('en-GB',{weekday:'long'}).toLowerCase()!==label)k=plus(k,-1);
+        const a=db.days[k]||{}, w=W(k);
+        if(a.neon?.length||a.classLogged||a.performed){
+          say(short(k)+' is already logged. '+(boardSummary(k)||a.note||a.actual||'No score recorded.'));return true;
+        }
+        if(!w){say('No Neon programming found for '+short(k)+'. Can you share the workout?');return true}
+        recordEntry(k,{performed:w},'Logged '+short(k)+' · '+w.title+'. Loads, scaling and score left open.');
+        return true;
+      }
+      let undoEntry=null;
+      function recordEntry(k,a,text){
+        const d=D(k),before=structuredClone(d),oldWeight=db.weights[k],oldWu=db.wu.find(w=>w.date===k);
+        if(a.meal){
+          if(a.editLast&&!d.meals.length)return say("Which meal should I change?");
+          d.meals.splice(a.editLast?d.meals.length-1:d.meals.length,1,{...a.meal,est:true});
+        }
+        if(a.weight)db.weights[k]=a.weight;
+        if(a.wurq)attachWurq(k,a.wurq);
+        if(a.log||a.performed){
+          d.status="Done";d.classLogged=true;delete d.train;delete d.setReview;
+          if(a.performed)d.performed={title:a.performed.title,text:a.performed.text};
+          d.actual ||= a.performed?.title||W(k)?.title||"Training";
+          if(a.log)d.note=[d.note,a.log].filter(Boolean).join(" · ");
+        }
+        const snapshot=()=>JSON.stringify([db.days[k],db.weights[k],db.wu.find(w=>w.date===k)]);
+        const after=snapshot();
+        undoEntry=()=>{
+          if(snapshot()!==after)return say("This entry has since changed. Please review it in Diary.");
+          db.days[k]=before;
+          if(a.weight){if(oldWeight==null)delete db.weights[k];else db.weights[k]=oldWeight}
+          if(a.wurq){db.wu=db.wu.filter(w=>w.date!==k);if(oldWu)db.wu.unshift(oldWu)}
+          undoEntry=null;$("undoLog").hidden=true;say('Undone · '+short(k));
+        };
+        say(text+(a.meal?'\n'+a.meal.title+' · '+a.meal.cal+' kcal · '+a.meal.pro+' g protein':''));
+        $("undoLog").hidden=false;
+      }
       function updatePhone() {
+        $("chatTab").className=reviewing?"":"active";
+        $("diaryTab").className=reviewing?"active":"";
+
         $("switchView").innerHTML = reviewing
           ? "‹ Chat"
           : esc(day === today() ? "Today" : short(day)) + ico("M6 9l6 6 6-6");
@@ -2324,7 +2503,7 @@
               (r < 0 ? " over" : " left")
             );
           });
-          brief.innerHTML =
+          brief.innerHTML = document.querySelector ? summaryBar() :
             "<span>" +
             esc(title) +
             "<small>" +
@@ -2333,13 +2512,13 @@
         }
       }
       function openMenu() {
-        if (!window.matchMedia("(max-width: 900px)").matches) return settings();
+
         show(
           "Tits",
           '<div class="actions">' +
             [
-              ["Plan your week", "plan()"],
-              ["Weekly sets", "volumeView()"],
+              ["Import training history","boardImport()"],
+              ["Add WOD","importW()"],
               ["Progress", "historyView()"],
               ["Coach memory", "notebook()"],
               ["Settings & data", "settings()"],
@@ -2646,6 +2825,7 @@
             : "Local mode";
         $("chips").innerHTML = quickButtons("chip");
         updatePhone();
+        simpleDiary();
         renderChat(jump === true);
       }
       function commit() {
@@ -3411,12 +3591,27 @@
           for (const [label, sets] of w.ex)
             add(0, label, sets.filter((x) => Number(x[1]) > 0).length);
         }
-        const logged = d.status === "Done",
+        const logged = d.status === "Done" || !!d.neon?.length,
           result = db.wu.find((x) => x.date === k);
+        const imported=muscles.map(()=>0);
+        for(const [,parts] of d.neon||[]){
+          for(const [label,score] of parts){
+            const n=Number(score.match(/^(\d{1,2})\s*[x×]\s*\d+\b/i)?.[1]), i=muscleFor(label);
+            if(i>=0&&n>0&&n<=20&&!/imported|warm.?up|failed/i.test(score)){
+              imported[i]+=n;lines.push({source:"Neon",label,n,i});
+            }
+          }
+        }
         if (logged) noteSets(d.note, (l, n) => add(1, l, n));
+        if(d.performed && !d.neon?.length && !d.note){
+          const t=d.performed.text.split(/(?:^|\n)\s*(?:WOD|METCON|PROGRAMMING NOTES|AMRAP|EMOM)\b/i)[0];
+          const strength=t.replace(/([a-z][^\n]*)\n\s*(?=\d+\s*[×x])/gi,"$1 ");
+          noteSets(strength,(l,n)=>{if(muscleFor(l)>=0)add(1,l,n)});
+        }
+        imported.forEach((n,i)=>sums[i][1]=Math.max(sums[i][1],n));
         const paired =
           !!result &&
-          (d.classLogged === true ||
+          (d.neon?.length>0 || d.classLogged === true ||
             !!d.note?.trim() ||
             seen.size > 0 ||
             (logged &&
@@ -3425,7 +3620,7 @@
               d.actual !== "WurQ"));
         if (result && !paired) noteSets(result.text, (l, n) => add(2, l, n));
         const kipping = [
-          logged && d.note,
+          boardSummary(k), logged && d.note,
           logged && d.actual,
           result?.text,
           ...lines.map((x) => x.label),
@@ -3858,12 +4053,14 @@
                 p.name +
                 " (" +
                 modelLabel(p) +
-                ") for this session? This sends recent conversation and fitness records to the selected service. API charges may apply.",
+                ") when signed in? This sends recent conversation and fitness records to the selected service. API charges may apply.",
             ))
         )
           return;
         clearPic();
         online = db.ai = !!p;
+        db.defaultAI=p?{id:p.id,model:p.model}:null;
+        save();
         provider = p?.id || "";
         model = p?.model || "";
         draw();
@@ -3883,14 +4080,14 @@
             btn("Restore backup", "$('file').click()") +
             (sync ? btn("Fetch Hevy", "refreshH()") : "") +
             "</div>" +
-            "<h3>WodBoard</h3><p>" +
+            "<h3>Neon Programming</h3><p>" +
             (lastUpload
               ? "Last upload · " +
                 esc(new Date(lastUpload).toLocaleString("en-GB")) +
                 " · " +
                 uploadCount +
                 " days received."
-              : "No automatic uploads yet. Pair the Tits extension in Chrome on your Mac.") +
+              : "Programme dates appear in Diary.") +
             " Manual entries take priority.</p>" +
             coachSettings() +
             '<p><a href="/source.tar.gz" download>Download Tits source</a> · <a href="/LICENSE">AGPLv3</a></p><h3>Goals</h3><p>' +
@@ -4348,6 +4545,7 @@
             ...contextNotes(),
             profile: db.profile,
             weeklyWorkingSets: weeklySets(),
+            relevantHistory: Object.keys(db.days).filter(k=>db.days[k].neon?.length && text.toLowerCase().split(/\W+/).some(x=>x.length>4 && boardSummary(k).toLowerCase().includes(x))).sort().reverse().slice(0,8).map(k=>[k,boardSummary(k)]),
             targets: goal(),
             totals: tot(),
             week: week(day).map((k) => [k, W(k), D(k)]),
@@ -4374,7 +4572,14 @@
         }
         say(a.reply + (a.servedBy === "google/gemini-2.5-flash-lite"
           ? "\n\nAnswered by Gemini 2.5 Flash-Lite (fallback)." : ""));
-        draft(a);
+        const loggable=a.meal||a.weight||a.log||a.wurq;
+        if(!loggable)return;
+
+        if(/\b(yesterday|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|last week|ago)\b/i.test(text)){
+          say("Nothing saved. Select the date in Diary to add this entry.");return;
+        }
+        if(/^(?:should|could|would|what if|can i|if i|i might|i plan|i may|how many|how much|don.t log|do not log)/i.test(text)||/\b(?:draft|test|without saving|don.t log|do not (?:save|log))\b/i.test(text))return;
+        if(a.meal||a.log||a.wurq||a.weight)recordEntry(k,a,"Saved · "+short(k));
       }
       function draft(a) {
         let rows = [],
@@ -4480,6 +4685,7 @@
         $("msg").style.height = "auto";
         clearPic();
         say(text || (image ? "Image attached" : ""), true);
+        if (!image && logNamedWod(text))return;
         if (!online || !db.ai) return local(text);
         $("send").disabled = true;
         $("mode").textContent = "Thinking…";
@@ -4513,11 +4719,14 @@
       if (window.visualViewport) {
         const viewport = window.visualViewport;
         const fit = () => {
+          document.body.style.setProperty("--vt",viewport.offsetTop+"px");
+          if(following)window.requestAnimationFrame?.(chatEnd);
           document.body.style.setProperty(
             "--visible-height",
             viewport.height + "px",
           );
         };
+        viewport.addEventListener("scroll", fit);
         viewport.addEventListener("resize", fit);
         fit();
       }
@@ -4699,6 +4908,7 @@
           throw Error("Invalid backup");
         const old = db;
         try {
+          undoEntry=null;$("undoLog").hidden=true;
           db = { ...data, pages: [], ai: online, planOn: false };
           prepare();
           if (!persist()) throw Error("Storage full");
@@ -4813,6 +5023,9 @@
           sync = !!a.hevy;
           draw();
           await Promise.all([syncNow(), refreshProgramme()]);
+          if(session && !online && db.defaultAI && services.some(p=>p.id===db.defaultAI.id&&p.model===db.defaultAI.model)){
+            provider=db.defaultAI.id;model=db.defaultAI.model;online=db.ai=true;draw()
+          }
           await checkHevy();
         } catch {
           syncLabel(navigator.onLine ? "Connect" : "Offline");
