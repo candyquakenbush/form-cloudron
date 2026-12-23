@@ -160,7 +160,8 @@ export function handler(env = process.env, remote = fetch) {
           });
         const prompt =
           "Return the answer as JSON. Message and records: " +
-          JSON.stringify({ text, summary }).slice(0, 60000);
+          JSON.stringify({ text, summary }).slice(0, 60000) +
+          "\nFor training advice use calendar.today and exact dated classes in calendar.classes, never old chat to infer dates. Give weekday and date instead of tomorrow. A scheduled class does not imply attendance. For weekly gap plans cover every minimumsStillNeeded entry with its exact remaining sets and exercise, or explain deferrals. Do not put accessory work during WOD rest intervals. Do not assume recovery.";
         const structured = provider === "openrouter" && service.model === flashRoute;
         const { text: result, servedBy } = await complete(
           remote,

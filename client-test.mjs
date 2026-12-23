@@ -417,6 +417,13 @@ assert.equal(weighInBatch(raw).updates.length,1);
 db.weights[day]=77;
 assert.equal(weighInBatch(raw).updates.length,0);
 assert.throws(()=>weighInBatch(JSON.stringify([[day,77],[day,80]])));
+const example=weeklySets();
+example.groups.forEach((g,i)=>{g.left=i===1?2:i===3?1:0;g.done=g.min-g.left});
+const advice=setAdvice("How would you fill my remaining weekly sets in 15 minutes?",example,"Lateral raises before tomorrow’s thrusters");
+assert.match(advice,/Lateral raise – 2 × 12–20/);
+assert.match(advice,/Chest-supported row – 1 × 8–12/);
+assert(!advice.includes("thrusters"));
+assert.equal(setAdvice("How many calories left?",example,"Food"),"Food");
 const h=$("simple").innerHTML;
 assert(h.indexOf("Weekly sets")<h.indexOf("Neon Programming"));
 for(const tag of ["Trained","Logged","Optional","Skip","Prioritise"]){
