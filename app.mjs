@@ -57,7 +57,10 @@ export function createApp(env, store, feed, remote = fetch) {
             !equal(hash(key).toString("hex"),await env.pluginStore.get("chat-link")||""))
           return send(401,{});
         const {name,args}=await json(24000);
-        return send(200,await diaryTool(store,name,args));
+        const scope=await env.pluginStore.get("coach-link");
+        if(!["weekly_sets","daily_meals","change_meal"].includes(name) &&
+          (!scope || !equal(hash(key).toString("hex"),scope))) return send(403,{});
+        return send(200,await diaryTool(store,name,args,london(),feed));
       }
       if (path === "/wodboard" && req.method === "POST") {
         if (
@@ -146,9 +149,18 @@ export function createApp(env, store, feed, remote = fetch) {
       if (!expiry || expiry <= Date.now() || !equal(token, sign(expiry)))
         return send(401, { error: "Connect to Tits again." });
       if(path==="/diary-link" && env.pluginStore){
-        if(req.method==="GET")return send(200,{connected:!!await env.pluginStore.get("chat-link")});
+        const linked=await env.pluginStore.get("chat-link");
+        if(req.method==="GET")return send(200,{connected:!!linked,coach:!!linked&&linked===await env.pluginStore.get("coach-link")});
         if(req.method==="POST"){
-          const {fingerprint}=await json(256);
+          const {fingerprint,coach}=await json(256);
+          if(typeof coach==="boolean"){
+            if(!linked)return send(409,{});
+            if(coach)await env.pluginStore.put("coach-link",linked);
+            else await env.pluginStore.delete("coach-link");
+            return send(200,{connected:true,coach});
+          }
+          if(fingerprint!==null && (typeof fingerprint!=="string"||!/^[a-f0-9]{64}$/.test(fingerprint)))return send(400,{});
+          await env.pluginStore.delete("coach-link");
           if(fingerprint===null)await env.pluginStore.delete("chat-link");
           else if(typeof fingerprint==="string"&&/^[a-f0-9]{64}$/.test(fingerprint))
             await env.pluginStore.put("chat-link",fingerprint);
@@ -375,7 +387,7 @@ function setSnapshot(db,day,now){
 
   return weeklySets(day);
 }
-export async function diaryTool(store,name,a,now=london()){
+export async function diaryTool(store,name,a,now=london(),feed){
   const fail=(status=400)=>{throw Object.assign(Error("Diary request refused"),{status})};
   const k=a?.date??now;
   if(!a||typeof k!=="string"||!/^20\d\d-\d\d-\d\d$/.test(k)||
@@ -384,6 +396,78 @@ export async function diaryTool(store,name,a,now=london()){
   if(!record)fail(409);
   const db=record.data;
   if(name==="weekly_sets")return setSnapshot(db,k,now);
+  const shift=(end,n)=>new Date(Date.parse(end)+86400000*n).toISOString().slice(0,10);
+  const profile=revision=>({
+    revision,today:now,profile:typeof db.profile==="string"?db.profile:"",
+    targets:{training_kcal:db.targets[0],rest_kcal:db.targets[1],protein_g:db.targets[2]},
+    paused:!!db.pauseMemory,notes:db.pauseMemory?[]:(db.notes||[]).map((text,i)=>({position:i+1,text}))
+  });
+  if(name==="update_coaching"){
+    if(a.revision!==record.tag)fail(409);
+    if(db.pauseMemory)fail(403);
+    if(a.action==="targets"){
+      const vals=[a.training_kcal,a.rest_kcal,a.protein_g];
+      if(!vals.every(v=>Number.isInteger(v)&&v>0&&v<=20000)||vals[2]>1000)fail();
+      db.targets=vals;
+    }else{
+      const notes=db.notes??=[], i=a.position-1;
+      if(!["add","replace","forget"].includes(a.action))fail();
+      if(a.action==="add"?a.position!=null:!Number.isInteger(a.position)||!notes[i]||notes[i]!==a.previous)fail(409);
+      if(a.action==="forget")notes.splice(i,1);
+      else{
+        const text=typeof a.text==="string"?a.text.trim():"";
+        if(!text||text.length>400||/[\r\n]/.test(text))fail();
+        if(notes.some(n=>n.toLowerCase()===text.toLowerCase()))fail(409);
+        if(a.action==="add"){if(notes.length>=20)fail(409);notes.push(text)}
+        else notes[i]=text;
+      }
+    }
+    return profile((await store.write(db,record.tag)).tag);
+  }
+  if(name==="coaching_profile")return profile(record.tag);
+  const inRange=(date,start,end)=>date>=start&&date<=end;
+  const history=(start,end)=>{
+    const keys=new Set([...Object.keys(db.days),...db.h.map(w=>w.date),...db.wu.map(w=>w.date)]);
+    return [...keys].filter(d=>inRange(d,start,end)&&d<=now).sort().reverse().flatMap(date=>{
+      const d=db.days[date]||{}, seen=new Set(), hevy=[];
+      for(const h of db.h.filter(w=>w.date===date)){
+        const id=h.id||JSON.stringify([h.title,h.ex]);
+        if(seen.has(id))continue;
+        seen.add(id);hevy.push({title:h.title,exercises:h.ex.map(([name,sets])=>({name,kg_reps:sets}))});
+      }
+      const wurq=db.wu.find(w=>w.date===date)?.text;
+      if(!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
+      return [{date,hevy,neon_results:d.neon||[],class_logged:!!d.classLogged,
+        completed_programme:d.performed?.text,training_note:d.note,workout:d.actual,wurq_report:wurq}];
+    });
+  };
+  const days=a.days??(name==="weight_history"?90:7);
+  if(!Number.isInteger(days)||days<1||days>(name==="weight_history"?366:31))fail();
+  const start=shift(k,1-days);
+  if(name==="training_history")return {start,end:k,training:history(start,k)};
+  if(name==="weight_history"){
+    const weights=Object.entries(db.weights||{}).filter(([date,kg])=>inRange(date,start,k)&&Number.isFinite(kg)&&kg>0)
+      .sort(([a],[b])=>b.localeCompare(a)).map(([date,kg])=>({date,kg}));
+    return {start,end:k,weights};
+  }
+  if(name==="hevy_progress"){
+    const term=typeof a.exercise==="string"?a.exercise.trim().toLowerCase():"";
+    if(!term||term.length>100)fail();
+    const sessions=history(shift(k,-365),k).flatMap(d=>d.hevy.flatMap(w=>w.exercises
+      .filter(e=>e.name.toLowerCase().includes(term)).map(e=>({date:d.date,...e}))));
+    return {through:k,sessions:sessions.slice(0,20),more:sessions.length>20};
+  }
+  if(name==="coach_brief"||name==="neon_week"){
+    const sets=setSnapshot(db,k,now), source=(await feed?.read())?.data;
+    const classes=Array.from({length:7},(_,i)=>{
+      const date=shift(sets.start,i),w=db.wods?.[date]||source?.programme?.[date];
+      return w?{date,type:w.type,title:w.title,text:w.text}:{date,missing:true};
+    });
+    const programme={classes,feed_updated:source?.updated};
+    if(name==="neon_week")return programme;
+    const end=k>now?now:k;
+    return {...profile(record.tag),sets,programme,recent:history(shift(end,-6),end)};
+  }
   const day=db.days[k]||{meals:[]},meals=day.meals;
   let revision=record.tag;
   if(name==="change_meal"){
