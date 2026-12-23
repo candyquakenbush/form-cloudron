@@ -192,3 +192,38 @@ for (const attachment of [null, image]) {
 response = "invalid";
 assert.equal((await run("openrouter", {}, flash)).status, 502);
 console.log("Qwen Flash structured requests and invalid reply handling passed");
+const route = "qwen/qwen3.7-flash+google/gemini-2.5-flash-lite";
+const ingredients = [
+  { name: "estimate", protein_g: 13.5, carbs_g: 20, fat_g: 4, stated_kcal: null },
+  { name: "label", protein_g: 6.7, carbs_g: null, fat_g: null, stated_kcal: 122 },
+];
+let modelUsed = "qwen/qwen3.7-flash";
+const routed = handler(
+  { ...env, OPENROUTER_MODEL: route, OPENROUTER_IMAGES: "true" },
+  async (url, options) => {
+    const body = JSON.parse(options.body);
+    assert.deepEqual(body.models, route.split("+"));
+    assert.equal(body.model, undefined);
+    assert.equal(body.response_format.type, "json_schema");
+    assert.equal(body.response_format.json_schema.strict, true);
+    assert(body.response_format.json_schema.schema.properties.meal.anyOf[0].properties.ingredients);
+    const content = JSON.stringify({
+      reply: "Review", meal: { title: "Mixed", ingredients, cal: 9999, pro: 0 },
+    });
+    return Response.json({ model: modelUsed, choices: [{ finish_reason: "stop", message: { content } }] });
+  },
+);
+for (const attachment of [null, image]) {
+  const answer = await run("openrouter", { image: attachment, model: route }, routed);
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.value.meal, { title: "Mixed", cal: 292, pro: 20.2 });
+  assert.equal(answer.value.servedBy, modelUsed);
+  modelUsed = "google/gemini-2.5-flash-lite";
+}
+for (const carbs of [null, -1, "5"]) {
+  ingredients[0].carbs_g = carbs;
+  assert.equal((await run("openrouter", {}, routed)).status, 502);
+}
+ingredients.length = 0;
+assert.equal((await run("openrouter", {}, routed)).status, 502);
+console.log("Flash routing, label calories, ingredient maths and invalid meals passed");

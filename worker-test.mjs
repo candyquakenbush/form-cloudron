@@ -24,7 +24,7 @@ export default {
       { schema: {} },
       "sample",
     );
-    if (simulated !== "ok") throw Error("Provider request");
+    if (simulated.text !== "ok") throw Error("Provider request");
     let cookie = "";
     const send = (path, method = "GET", body) =>
       app.fetch(

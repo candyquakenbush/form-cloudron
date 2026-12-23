@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Only the administrator can configure destinations and credentials.
+export const flashRoute = "qwen/qwen3.7-flash+google/gemini-2.5-flash-lite";
+
 export function configured(env) {
   const list = [];
   function add(id, name, model, url, key, images = true) {
@@ -129,6 +131,15 @@ export async function complete(
         ],
         max_tokens: 3000,
       };
+      if (id === "openrouter" && model === flashRoute) {
+        delete body.model;
+        body.models = flashRoute.split("+");
+        body.reasoning = { enabled: false };
+        body.response_format = { type: "json_schema", json_schema: {
+          name: format.name, strict: true, schema: format.schema,
+        }};
+        body.plugins = [{ id: "response-healing" }];
+      }
       if (id === "gemini") body.response_format = { type: "json_object" };
       if (id === "openrouter" && model === "qwen/qwen3.5-flash-02-23") {
         body.reasoning = { enabled: false };
@@ -190,5 +201,6 @@ export async function complete(
       Error(service.name + " did not finish a usable reply."),
       { safe: true, status: 502 },
     );
-  return text;
+  return { text, servedBy: id === "openrouter" && model === flashRoute &&
+    flashRoute.split("+").includes(data.model) ? data.model : undefined };
 }

@@ -309,3 +309,22 @@ assert.match(submissions[0].body.code, /^[a-f0-9]{64}$/);
 assert.equal(submissions[0].body.code, submissions[2].body.code);
 assert(!JSON.stringify(submissions).includes("sample password"));
 console.log("Password confirmation, setup and repeat login passed");
+await a(`(async () => {
+  const route = { id:"openrouter", name:"OpenRouter", model:"qwen/qwen3.7-flash+google/gemini-2.5-flash-lite", images:true };
+  services = [route];
+  $("aiChoice").value = route.id;
+  let consent = "";
+  globalThis.confirm = msg => { consent = msg; return true; };
+  chooseAI();
+  assert(consent.includes("fallback to Google Gemini"));
+  let canvas;
+  document.createElement = () => canvas = {getContext:()=>({drawImage(){}}),toDataURL:()=>"data:image/jpeg;base64,AA=="};
+  globalThis.createImageBitmap = async f => ({...f,close(){}});
+  for (const [width,height,w,h] of [[3000,4000,768,1024],[4000,2000,1024,512],[256,320,256,320]]) {
+    await $("image").onchange({target:{files:[{width,height}]}});
+    assert.equal(canvas.width,w);
+    assert.equal(canvas.height,h);
+  }
+  chooseAI(true);
+})()`);
+console.log("Fallback disclosure and portrait, landscape and small photos passed");
