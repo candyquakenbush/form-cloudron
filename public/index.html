@@ -2354,6 +2354,14 @@
         if (!db.targets[0]) return settings();
         changeView();
       }
+      async function chatLink(fingerprint){
+        try{
+          const res=await fetch("/diary-link",fingerprint===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fingerprint})});
+          if(!res.ok)throw Error();
+          const {connected}=await res.json();
+          show("ChatGPT",connected?'<p>Connected. ChatGPT can read weekly set counts and meals, and add, correct or bin meals.</p>'+btn("Disconnect","chatLink(null)"):'<p>Copy the public fingerprint from your own private Tits dashboard in ChatGPT Sites. Never use a code sent to you. Connecting allows weekly set and meal reads plus adding, replacing and binning meals.</p><label>Public fingerprint<input id=chatPrint autocomplete=off maxlength=64></label>'+btn("Connect ChatGPT","chatLink($(\'chatPrint\').value.trim())"));
+        }catch{show("ChatGPT","Check the fingerprint and your server login. Connection status unknown.")}
+      }
       function boardSummary(k) {
         return (db.days[k]?.neon || []).map(([type,parts])=>
           (type==="-"?"CrossFit":type)+" · "+parts.map(p=>p.join(" ")).join(" · ")).join("\n");
@@ -2718,6 +2726,7 @@
             [
               ["Import training history","boardImport()"],
               ["Import weigh-ins","metricImport()"],
+              ["ChatGPT","chatLink()"],
               ["Recently removed","binView()"],
               ["Import Neon programming","importW()"],
               ["Progress", "historyView()"],
