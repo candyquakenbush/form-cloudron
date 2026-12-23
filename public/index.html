@@ -2249,7 +2249,7 @@
         training = (k) =>
           D(k).train ?? ["Done", "Gym", "Class"].includes(status(k)),
         tot = (k = day) =>
-          D(k).meals.reduce((a, m) => [a[0] + m.cal, a[1] + m.pro], [0, 0]),
+          D(k).meals.reduce((a, m) => [a[0] + m.cal, a[1] + m.pro], [0, 0]).map(n => Math.round(n * 100) / 100),
         goal = () => [db.targets[training(day) ? 0 : 1], db.targets[2]],
         btn = (t, a, c = "soft") =>
           '<button class="' + c + '" onclick="' + a + '">' + t + "</button>",
@@ -3815,7 +3815,7 @@
                 '" ' +
                 (p.id === provider ? "selected" : "") +
                 ">" +
-                esc(p.name + " · " + p.model) +
+                esc(p.name + " · " + modelLabel(p)) +
                 "</option>",
             )
             .join("") +
@@ -3823,10 +3823,15 @@
         return (
           title +
           picker +
-          '<small id="aiHelp"></small><p class=sub>The selected service receives your message, attached photos, saved preferences, recent chat and fitness records. Charges and data policies vary by service. Tits never switches providers automatically.</p><div class=row><button id="aiApply" class=primary onclick="chooseAI()">Use provider</button>' +
+          '<small id="aiHelp"></small><p class=sub>The selected service receives your message, attached photos, saved preferences, recent chat and fitness records. Charges and data policies vary by service. OpenRouter can use the fallback shown above if the first model fails.</p><div class=row><button id="aiApply" class=primary onclick="chooseAI()">Use provider</button>' +
           (current ? btn("Turn AI off", "chooseAI(true)") : "") +
           "</div>"
         );
+      }
+      function modelLabel(p) {
+        return p.id === "openrouter" && p.model === "qwen/qwen3.7-flash+google/gemini-2.5-flash-lite"
+          ? "Qwen 3.7 Flash, fallback to Google Gemini 2.5 Flash-Lite"
+          : p.model;
       }
       function describeChoice() {
         const p = services.find((x) => x.id === $("aiChoice")?.value);
@@ -3852,7 +3857,7 @@
               "Use " +
                 p.name +
                 " (" +
-                p.model +
+                modelLabel(p) +
                 ") for this session? This sends recent conversation and fitness records to the selected service. API charges may apply.",
             ))
         )
@@ -4199,9 +4204,9 @@
         try {
           let im = await createImageBitmap(f),
             c = document.createElement("canvas"),
-            r = Math.min(1, 1900 / Math.max(im.width, im.height));
-          c.width = im.width * r;
-          c.height = im.height * r;
+            r = Math.min(1, 1024 / Math.max(im.width, im.height));
+          c.width = Math.max(1, Math.round(im.width * r));
+          c.height = Math.max(1, Math.round(im.height * r));
           c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
           pic = c.toDataURL("image/jpeg", 0.86);
           $("photo").src = pic;
@@ -4367,7 +4372,8 @@
           say("Date changed. No records updated. " + a.reply);
           return;
         }
-        say(a.reply);
+        say(a.reply + (a.servedBy === "google/gemini-2.5-flash-lite"
+          ? "\n\nAnswered by Gemini 2.5 Flash-Lite (fallback)." : ""));
         draft(a);
       }
       function draft(a) {
