@@ -48,6 +48,7 @@ function device() {
     location: { protocol: "https:" },
     fetch,
     AbortSignal,
+    structuredClone,
     navigator: { onLine: true },
     window: { addEventListener() {}, history: {} },
     setInterval() {},
@@ -328,3 +329,30 @@ await a(`(async () => {
   chooseAI(true);
 })()`);
 console.log("Fallback disclosure and portrait, landscape and small photos passed");
+const neon=device();
+neon(`
+const k=today(), sample=[[k,"Class",[["Bench Press","3 x 8 @ 60kg"]]], [k,"Strength",[["Curl","2 x 10"]]]];
+const parsed=parseBoard(JSON.stringify([...sample,sample[0]]));
+assert.equal(parsed.size,1);
+D(k).neon=parsed.get(k);
+assert.equal(D(k).neon.length,2);
+assert.equal(status(k),"Done");
+assert.equal(daySets(k).counts[2],3);
+assert.equal(daySets(k).counts[4],2);
+attachWurq(k,"Bench Press 3 x 8");
+assert(daySets(k).paired);
+assert(logNamedWod("I did today's WOD"));
+assert(!D(k).performed);
+assert(!logNamedWod("Should I do Monday's WOD?"));
+assert.throws(()=>parseBoard('[["2024-02-31","Class",[["WOD","1"]]]]'));
+const previous=plus(k,-1);
+db.wods[previous]={title:"Press",text:"Bench press 3 x 6"};
+assert(logNamedWod("I did yesterday’s WOD"));
+assert.equal(daySets(previous).counts[2],3);
+undoEntry();assert(!D(previous).performed);
+recordEntry(k,{meal:{title:"Example",cal:100,pro:10}},"Saved");
+assert.equal(tot()[0],100);
+undoEntry();assert.equal(tot()[0],0);
+draw();assert($("simple").innerHTML.includes("Completed training"));assert($("simple").innerHTML.includes("Neon Programming"));
+`);
+console.log("History import, named workouts, overlap, diary and undo passed");
