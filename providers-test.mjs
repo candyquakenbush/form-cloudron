@@ -216,7 +216,7 @@ const routed = handler(
 for (const attachment of [null, image]) {
   const answer = await run("openrouter", { image: attachment, model: route }, routed);
   assert.equal(answer.status, 200);
-  assert.deepEqual(answer.value.meal, { title: "Mixed", cal: 292, pro: 20.2 });
+  assert.deepEqual(answer.value.meal, { title: "Mixed", cal: 292, pro: 20.2, ingredients });
   assert.equal(answer.value.servedBy, modelUsed);
   modelUsed = "google/gemini-2.5-flash-lite";
 }
@@ -227,3 +227,23 @@ for (const carbs of [null, -1, "5"]) {
 ingredients.length = 0;
 assert.equal((await run("openrouter", {}, routed)).status, 502);
 console.log("Flash routing, label calories, ingredient maths and invalid meals passed");
+const oats={ name:"Oats",stated_kcal:null,protein_g:5,carbs_g:30,fat_g:4 };
+const topping={ name:"Topping",stated_kcal:160,protein_g:3,carbs_g:19,fat_g:8 };
+const sample={ title:"Breakfast",ingredients:[oats,topping] };
+let action="replace";
+const correctionHandler=handler({...env,OPENROUTER_MODEL:route},async(url,opts)=>{
+  const body=JSON.parse(opts.body);
+  assert(body.response_format.json_schema.schema.properties.mealAction);
+  const content=JSON.stringify({reply:"OK",mealAction:action,mealNumber:1,ingredientNumber:2,
+    meal:{title:"Topping only",ingredients:[{...topping,stated_kcal:69}]}});
+  return Response.json({choices:[{finish_reason:"stop", message:{content}}]});
+});
+const adjust=async text=>(await run("openrouter",{text,summary:{savedMeals:[sample]}},correctionHandler)).value;
+const corrected=await adjust("The topping was closer to 60 cals. Can you fix that?");
+assert.equal(corrected.meal.cal,236);
+assert.deepEqual(corrected.meal.ingredients[0],oats);
+assert.equal(corrected.meal.ingredients[1].stated_kcal,60);
+assert.equal((await adjust("It was a small sprinkling")).mealAction,"clarify");
+action="remove";
+assert.equal((await adjust("Remove it")).meal,undefined);
+console.log("Explicit calories, retained ingredients and removal without re-logging passed");

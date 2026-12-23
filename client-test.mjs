@@ -384,3 +384,44 @@ assert(htmlForGuide());
 function htmlForGuide(){return neonGuide(list).includes('class="verdict attend"')}
 `);
 console.log("Sunday start, weekday parsing, set boundaries and Neon class guidance passed");
+const control=device();
+control(`
+day="2024-02-02";
+db.targets=[2400,2000,120];
+const breakfast={title:"Breakfast",cal:330,pro:21}, lunch={title:"Lunch",cal:450,pro:30};
+D().meals=[breakfast];
+saveCoachMeal(day,"Actually it was less",{mealAction:"replace",mealNumber:1,meal:{...breakfast,cal:230}});
+assert.equal(tot()[0],230);assert.equal(D().meals.length,1);
+saveCoachMeal(day,"It was a small sprinkling",{mealAction:"add",meal:{...breakfast,cal:239}});
+assert.equal(tot()[0],230);assert.equal(D().meals.length,1);
+assert($("sheet").innerHTML.includes("Replace"));
+assert(!$("sheet").innerHTML.includes("Add as a separate meal"));
+D().meals.push(lunch);
+saveCoachMeal(day,"Change breakfast",{mealAction:"replace",mealNumber:1,meal:{...breakfast,cal:200}});
+$("choice0").onclick();
+assert.equal(tot()[0],650);assert.equal(D().meals[1].title,"Lunch");
+assert(diaryRequest("Delete breakfast"));
+assert.equal(tot()[0],650);
+$("choice0").onclick();assert.equal(tot()[0],450);
+assert.equal(db.bin.length,1);binView();$("choice0").onclick();
+assert.equal(tot()[0],650);assert.equal(db.bin.length,0);
+assert(diaryRequest("Can you give me a breakdown?"));
+assert(db.chat.at(-1).text.includes("650 kcal"));
+assert.equal(D().meals.length,2);
+const raw=JSON.stringify([[day,77]]);
+assert.equal(weighInBatch(raw).add.length,1);
+db.weights[day]=78;
+assert.equal(weighInBatch(raw).keep.length,1);
+db.boardKg={[day]:78};
+assert.equal(weighInBatch(raw).updates.length,1);
+db.weights[day]=77;
+assert.equal(weighInBatch(raw).updates.length,0);
+assert.throws(()=>weighInBatch(JSON.stringify([[day,77],[day,80]])));
+const h=$("simple").innerHTML;
+assert(h.indexOf("Weekly sets")<h.indexOf("Neon Programming"));
+for(const tag of ["Trained","Logged","Optional","Skip","Prioritise"]){
+  const out=neonGuide([{key:day,label:"Row",tag,tone:"attend"}]);
+  assert.equal(out.includes("verdict"),tag==="Prioritise");
+}
+`);
+console.log("Meal correction, ambiguous repeats, bin, metric conflicts and compact diary passed");
