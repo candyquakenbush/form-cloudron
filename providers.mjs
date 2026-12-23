@@ -130,6 +130,11 @@ export async function complete(
         max_tokens: 3000,
       };
       if (id === "gemini") body.response_format = { type: "json_object" };
+      if (id === "openrouter" && model === "qwen/qwen3.5-flash-02-23") {
+        body.reasoning = { enabled: false };
+        body.response_format = { type: "json_object" };
+        body.plugins = [{ id: "response-healing" }];
+      }
     }
   }
   const r = await remote(url, {

@@ -175,3 +175,20 @@ assert(
 );
 assert.equal(calls[1].body.messages[1].content[1].image_url.url, image);
 console.log("OpenRouter alone, text and image requests passed");
+assert.equal(calls[0].body.reasoning, undefined);
+assert.equal(calls[0].body.response_format, undefined);
+const flash = handler(
+  { ...env, OPENROUTER_MODEL: "qwen/qwen3.5-flash-02-23", OPENROUTER_IMAGES: "true" },
+  mock,
+);
+for (const attachment of [null, image]) {
+  const answer = await run("openrouter", { image: attachment }, flash);
+  assert.equal(answer.status, 200);
+  const { body } = calls.at(-1);
+  assert.deepEqual(body.reasoning, { enabled: false });
+  assert.deepEqual(body.response_format, { type: "json_object" });
+  assert.deepEqual(body.plugins, [{ id: "response-healing" }]);
+}
+response = "invalid";
+assert.equal((await run("openrouter", {}, flash)).status, 502);
+console.log("Qwen Flash structured requests and invalid reply handling passed");
