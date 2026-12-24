@@ -15,7 +15,7 @@ const muscles = [
   ],
   [
     "Back & pulling",
-    /pull ?up|chin ?up|pull ?down|lat pullover|face pull|muscle ?up|\bbmus?\b|(?:pendlay|barbell|dumbbell|cable|lateral|supported|bent over|seated|ring|db|inverted|machine) rows?\b|rows? \((?:barbell|cable|dumbbell|machine)/,
+    /chest to bar|pull ?up|chin ?up|pull ?down|lat pullover|face pull|muscle ?up|\bbmus?\b|(?:pendlay|barbell|dumbbell|cable|lateral|supported|bent over|seated|ring|db|inverted|machine) rows?\b|rows? \((?:barbell|cable|dumbbell|machine)/,
   ],
   [
     "Core",
@@ -40,7 +40,7 @@ const normal = (s) =>
 const short = (s) => s.replace(/\s+/g, " ").trim().slice(0, 120);
 const bmu = /bar muscle ?ups?|\bbmus?\b/;
 const dbMove = /\b(?:dbs?|dumbbells?)\b/;
-const legWod = /wall ?balls?|thrusters?|burpees?|\brun(?:ning|s)?\b|(?:loaded|db|dumbbell) lunges?|\bkaren\b/;
+const legWod = /air squats?|box jumps?|overhead squats?|wall ?balls?|thrusters?|burpees?|\brun(?:ning|s)?\b|(?:loaded|db|dumbbell) lunges?|\bkaren\b/;
 const lower = /\b(?:front squat|back squat|deadlift)s?\b|^squat \(barbell\)/;
 const oly = /\b(?:cleans?|jerks?|snatch(?:es)?)\b/;
 const engine =
@@ -110,6 +110,10 @@ function timing(text) {
   return {elapsed,active:minutes && (!elapsed || minutes<=elapsed) ? minutes : null};
 }
 function performedLine(line) {
+  line=line.replace(/\s*\(?\s*rx\s+\d+(?:\.\d+)?\s*kg\)?/ig,"")
+    .replace(/,\s*not\s+\d+(?:\.\d+)?\s*kg/ig,"")
+    .replace(/\b(\d+(?:\.\d+)?)\s*kg\s+(.+?)\s+scaled to\s+(\d+(?:\.\d+)?)\s*kg/i,"$2 $3 kg")
+    .replace(/and dropped to/i,"then dropped to");
   // Keep just the performed side of a clearly directional substitution.
   const prefix = line.match(/^((?:(?:amrap|emom|metcon|wod|conditioning)\s*\d*\s*[:·-]?\s*)?)(?:scaled|swapped|replaced|substituted)\s+(?:from\s+)?(.+?)\s+(to|with|for)\s+(.+)$/i);
   if (prefix) {
@@ -165,9 +169,18 @@ function gymLift(name, sets) {
     unit: "kg",
   };
 }
+// A recognised name gives movement context, never a prescription or a set count.
+const demands = new Map(Object.entries({
+  karen:"wall balls", fran:"thrusters, pull-ups", grace:"clean and jerk",
+  isabel:"snatch", helen:"running, kettlebell swings, pull-ups",
+  diane:"deadlift, handstand push-ups", elizabeth:"cleans, ring dips",
+  cindy:"pull-ups, push-ups, air squats", murph:"running, pull-ups, push-ups, air squats",
+  jackie:"rowing, thrusters, pull-ups", annie:"double unders, sit-ups",
+  kelly:"running, box jumps, wall balls", nancy:"running, overhead squats"
+}));
 function benchmark(name, score) {
   // Named benchmarks only, unqualified Rx and a complete time. No generic WOD scores.
-  if (!/^(karen|helen|fran|grace|isabel|diane|elizabeth)$/i.test(name)) return;
+  if (!demands.has(normal(name))||normal(name)==="cindy") return;
   const m = score.match(/^(\d{1,2}):([0-5]\d)\s+rx$/i);
   if (m)
     return { key: "rx:" + normal(name), value: 60 * +m[1] + +m[2], unit: "s" };
@@ -203,6 +216,12 @@ function bmuStats(text, context) {
     t.match(/\b(\d+) (?:failed )?(?:(?:bar muscle ?ups?|bmus?) )?attempts?/)?.[1],
   );
   if (/attempt|fail|miss/.test(t)) {
+    const failed=Number(t.match(/\b(\d+) failed (?:(?:bar muscle ?ups?|bmus?) )?attempts?/)?.[1]);
+    const single=Number(t.match(/\b(\d+) (?:(?:bar muscle ?ups?|bmus?) )?singles?/)?.[1]);
+    if(failed){
+      const successes=single||Number(t.match(/\b(\d+) successful\b/)?.[1])||0;
+      return {failed,attempts:failed+successes,successes,...(single?{singles:single,best:1}:{}),inConditioning:context&&successes>0};
+    }
     const successes=Number(t.match(/\b(\d+) (?:successful|successes)\b/)?.[1]);
     return {...(attempts ? {attempts} : {}), ...(successes && (!attempts || successes<=attempts) ?
       {successes,...(context ? {inConditioning:true} : {})} : {})};
@@ -210,7 +229,8 @@ function bmuStats(text, context) {
   const linked = Number(
     t.match(/\b(?:including|with|and)\s+(\d+)\s+(?:linked|consecutive|unbroken)\b/)?.[1],
   );
-  const run = linkedRun(t) ||
+  const linkedFirst=t.match(/\blinked (\d+) (?:bar muscle ?ups?|bmus?)\b/);
+  const run = linkedRun(t) || (linkedFirst && {key:"linked-bmu",value:+linkedFirst[1],unit:"linked"}) ||
     (linked >= 2 ? { key: "linked-bmu", value: linked, unit: "linked" } : undefined);
   const singles = Number(
     t.match(/\b(\d+) (?:(?:bar muscle ?ups?|bmus?) )?singles?/)?.[1],
@@ -281,7 +301,7 @@ function compare(now, prev) {
 
 // Resolve corrections at read time so a later sync or undo preserves the import.
 // Only one exact movement match can be corrected. Ambiguous imports stay intact.
-export function projectSessions(day,workouts) {
+function projectSessions(day,workouts) {
   if(!day.sessions?.length)return {day,workouts};
   let neon=day.neon||[], check=false;
   const sessions=[];
@@ -306,7 +326,7 @@ export function projectSessions(day,workouts) {
   }
   return {day:{...day,sessions,neon},workouts,check};
 }
-function reviewedDay(day, workouts) {
+export function reviewedDay(day, workouts) {
   const legacy=reviewLegacy(day,workouts);
   const result=projectSessions(legacy.day,legacy.workouts);
   if(legacy.check)result.check=true;
@@ -360,7 +380,7 @@ function analyseWeek(db, dates, today, index, state) {
     if (k > today) break;
     const {day:d,workouts,check} = reviewedDay(db.days[k]||{},index.hevy.get(k)||[]),
       day = weekdays[i],
-      report = index.wurq.get(k)?.text || "";
+      report = d.sessions?.some(x=>x.import_ref==="wurq") ? "" : index.wurq.get(k)?.text || "";
     const row = {date:k, areas:areas.map(()=>[]), modes:[], types:[], v:0};
     if(check) row.check="Check the movement name and corrected sets against the import.";
     records.push(row);
@@ -371,7 +391,7 @@ function analyseWeek(db, dates, today, index, state) {
       p.some(([, s]) => s && !/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s))
     );
     const [primary,...separate] = (d.status==="Done" || d.classLogged ? d.note || "" : "").split(/^\s*Separate session:\s*/im);
-    const scaled = /\bscaled\b|not rx|instead of|substituted|replaced|swapped/i.test(primary);
+    const scaled = /\bscaled\b|not rx|instead of|substituted|replaced|swapped|dropped to|\(rx \d|, not \d/i.test(primary);
     const logged = d.status === "Done" || d.classLogged === true;
     const notes = logged
       ? [!d.performed && !d.classLogged && !board.length && !report && !separate.length && d.actual, primary]
@@ -429,6 +449,7 @@ function analyseWeek(db, dates, today, index, state) {
       if (rx[n].some(x => x.line === line)) return;
       const delta = result ? compare(result, prior.get(result.key)) : "";
       rx[n].push({ line:line + delta, result, est });
+      if(est)(row.likelyAreas??=new Set()).add(n);
       if (!est) row.areas[n].push({detail:short(detail),result,delta});
     }
     function classify(name, detail, result, context = false, est = false) {
@@ -447,8 +468,8 @@ function analyseWeek(db, dates, today, index, state) {
         if (!est) {
           const gym = gymnastics.get(gymSource) || {};
           gymnastics.set(gymSource,gym);
-          for (const key of ["attempts", "successes", "singles"])
-            if (stats[key]) gym[key] = (gym[key] || 0) + stats[key];
+          for (const key of ["attempts", "successes", "singles", "failed"])
+            if (stats[key]!=null) gym[key] = (gym[key] || 0) + stats[key];
           if (stats.best) gym.best = Math.max(gym.best || 0,stats.best);
           if (stats.inConditioning) gym.inConditioning = true;
         }
@@ -472,6 +493,7 @@ function analyseWeek(db, dates, today, index, state) {
       seen.add(id);
       gymSource="hevy";
       const s = session("Hevy");
+      s.ref="hevy:"+(h.id||h.title);
       if (/v[ -]?taper/i.test(h.title)) row.v++;
       for (const [name, all] of h.ex) {
         const rows = all.filter(([, r]) => r > 0),
@@ -524,6 +546,12 @@ function analyseWeek(db, dates, today, index, state) {
         addBlock(mt, duration(h.title), "Hevy title", true, null, seen.size>1);
       if (!s.work) incomplete.add(day);
     }
+    function namedDemand(s,name,verified){
+      const moves=demands.get(normal(name));
+      const detail=name+" · "+(verified?"":"likely ")+moves;
+      s.move(moves,verified?1:0.5,detail,!verified);
+      classify(moves,detail,undefined,true,!verified);
+    }
     const classType =
       board.length || d.classLogged || programme
         ? "CrossFit"
@@ -537,17 +565,28 @@ function analyseWeek(db, dates, today, index, state) {
     if (extra) {
       gymSource="board";
       let s = session(classType);
-      for (const [b, [, pairs]] of board.entries()) {
+      for (const [b, [title, pairs]] of board.entries()) {
         if (b > 0) s = session(classType);
+        s.ref="neon:"+title;
+        const correction=d.sessions?.find(x=>x.import_ref===s.ref);
         for (const [name, score] of pairs) {
           if (!score || score === "(Deleted workout)") continue;
           const text = name + " · " + score,
             t = normal(name),
-            result = lift(name, score) || (!scaled && benchmark(name, score));
+            result = lift(name, score) || (!scaled && (!correction?.standard||correction.standard==="rx") && benchmark(name, score));
           if(result?.unit==="s" && board.length===1) result.pace=pacing(report,name);
           const n = score.match(/^(\d{1,2})\s*[x×]\s*([1-9]\d*)\b/i);
           if (/^(?:dnf|failed|dns|did not start|skipped|0 reps?)$/i.test(score) || excluded.test(score)) continue;
           const wod = /\bwod\b/.test(t);
+          if(demands.has(t)){
+            if(!correction?.movements?.length&&!/instead of|substitut|replaced|swapped/i.test(score))
+              namedDemand(s,name,!!result||!scaled&&/^rx$/i.test(score)&&!correction);
+            const time=score.match(/^(\d+):([0-5]\d)\b/);
+            s.mode=1;
+            addBlock(1,time?+time[1]+ +time[2]/60:null,short(text));
+            if(result&&legWod.test(demands.get(t)))exposure(2,text,result);
+            continue;
+          }
           // A score against a class title cannot verify its listed movements or loads.
           if ((wod || engine.test(t)) && !benchmark(name,score)) {
             incomplete.add(day);
@@ -583,7 +622,15 @@ function analyseWeek(db, dates, today, index, state) {
           }
         }
       }
-      const lines = parseLines(notes);
+      const contextual=normal([classPlan, ...board.flatMap(([,parts])=>parts.map(([n])=>n))].filter(Boolean).join(" "));
+      const lines = parseLines(notes).map(line=>{
+        if(bmu.test(contextual)&&/^\d+ singles and \d+ failed attempts/i.test(line))return "BMU · "+line;
+        if(dbMove.test(contextual)&&/^started at .*dropped to/i.test(line)){
+          const move=contextual.match(/(?:db|dumbbell)s? (?:snatch|clean|thruster|lunge)\w*/);
+          if(move)return move[0]+" "+line;
+        }
+        return line;
+      });
       const hasMetcon = !!programme && engine.test(normal(programme));
       analyseLines(s,lines,"Diary");
       analyseLines(s,parseLines(report).filter(x=>!lines.includes(x)),"WurQ");
@@ -620,7 +667,13 @@ function analyseWeek(db, dates, today, index, state) {
       gymSource=source;
       for (const line of lines) {
         const t = normal(line),
-          m = mode(t);
+          named=[...demands.keys()].find(n=>t===n||t.startsWith(n+" ")||t.startsWith(n+":")),
+          m = named ? 1 : mode(t);
+        if(named&&!/instead of|substitut|replaced|swapped/i.test(line)){
+          namedDemand(s,named,/\brx\b/i.test(line)&&!scaled);
+          addBlock(1,duration(line),source,false,null,own);
+          continue;
+        }
         if (/\brx\s*:|\b(?:goal|aim|intended|aiming for)\b/.test(t)) continue;
         if (wearable && notes.trim() && dumbbell(normal(notes)) && dumbbell(t)) continue;
         if (m >= 0) {
@@ -655,14 +708,61 @@ function analyseWeek(db, dates, today, index, state) {
         );
       }
     }
+    for(const x of d.sessions||[]){
+      if(x.attendance==="absent" || !x.import_ref&&x.attendance!=="confirmed")continue;
+      const ref=x.import_ref;
+      const s=(ref?.startsWith("hevy:")?sessions.find(y=>y.ref===ref):
+        ref?sessions.find(y=>y.ref===ref||ref==="diary"&&y.type===classType):null) ||
+        session(ref?"Training":"Separate");
+      const estimated=x.confidence && x.confidence!=="confirmed";
+      const named=demands.get(normal(x.benchmark));
+      const m=["aerobic","mixed","high_intensity"].indexOf(x.conditioning??(named?"mixed":""));
+      if(x.type)s.title=x.type;
+      if(x.rpe>=8||hard.test(normal(x.effort)))s.effort=true;
+      if(m>=0){
+        s.mode=m;
+        if(ref && byMode.has(m) && x.elapsed_seconds!=null)byMode.delete(m);
+        addBlock(m,x.elapsed_seconds/60||null,x.benchmark||x.type||"Logged workout",!!estimated,x.active_seconds/60||null,!ref);
+      }
+      if(named&&!x.movements?.length)namedDemand(s,x.benchmark,x.standard==="rx"&&!estimated);
+      if(!x.movements?.length&&!named)incomplete.add(day);
+      for(const z of x.movements||[]){
+        if(!z.name)continue;
+        const likely=!!estimated||!!z.confidence&&z.confidence!=="confirmed";
+        const context=z.conditioning??(m>=0);
+        const weights=z.actual_kg||[],kg=weights.length?Math.max(...weights):null;
+        const detail=[z.name,z.sets?z.sets+(z.reps?" × "+z.reps:" sets"):"",weights.length?weights.join(", ")+" kg":"",
+          z.prescribed_kg?"prescribed "+z.prescribed_kg+" kg":""].filter(Boolean).join(" · ");
+        s.move(z.name,likely?0.5:z.sets||0.5,detail,likely);
+        if(!likely)s.work+=z.sets||0;
+        if(bmu.test(normal(z.name))&&!likely){
+          const key=ref?"overlay":"Separate session",g=gymnastics.get(key)||{};
+          gymnastics.set(key,g);
+          const best=z.largest_unbroken??z.linked_reps;
+          if(z.successful_reps!=null)g.successes=(g.successes||0)+z.successful_reps;
+          if(z.failed_attempts!=null){
+            g.failed=(g.failed||0)+z.failed_attempts;
+            g.attempts=(g.attempts||0)+z.failed_attempts+(z.successful_reps||0);
+          }
+          if(best)g.best=Math.max(best,g.best||0);
+          if(best===1&&z.successful_reps)g.singles=(g.singles||0)+z.successful_reps;
+          if(context&&z.successful_reps)g.inConditioning=true;
+          exposure(3,[z.name,z.practice?"Technique":"",z.successful_reps!=null?z.successful_reps+" successful":"",
+            z.failed_attempts?z.failed_attempts+" failed":"",best?"best "+best:""].filter(Boolean).join(" · "),
+            best>=2?{key:"linked-bmu",value:best,unit:"linked"}:undefined);
+        }else if(z.successful_reps!==0&&z.reps!==0){
+          classify(z.name+(kg?" "+kg+" kg":""),detail,!likely&&kg?lift(z.name,"1 x 1 @ "+kg+"kg"):undefined,context,likely);
+        }
+      }
+    }
     if (gymnastics.size) {
       const gym = row.gym = {};
       const extraGym = gymnastics.get("Separate session") || {};
       gymnastics.delete("Separate session");
-      for (const key of ["attempts","successes","singles","best"]) {
+      for (const key of ["attempts","successes","failed","singles","best"]) {
         const base = Math.max(0,...Array.from(gymnastics.values(), g=>g[key]||0));
         const extraCount = extraGym[key]||0;
-        if (base || extraCount) gym[key] = key==="best" ? Math.max(base,extraCount) : base+extraCount;
+        if (base || extraCount || key==="successes" && (extraGym.successes===0||[...gymnastics.values()].some(g=>g.successes===0))) gym[key] = key==="best" ? Math.max(base,extraCount) : base+extraCount;
       }
       if (extraGym.inConditioning || [...gymnastics.values()].some(g=>g.inConditioning)) gym.inConditioning=true;
     }
@@ -680,7 +780,7 @@ function analyseWeek(db, dates, today, index, state) {
       byMode.delete(1);
     }
     row.trained = true;
-    row.scaled = scaled;
+    row.scaled = scaled||d.sessions?.some(x=>x.standard==="scaled");
     if (seen.size && (board.length || notes.trim()) && sessions.filter(x=>x.volume.some(Boolean)).length>1) {
       const gym=sessions.filter(x=>x.type==="Hevy");
       const other=sessions.filter(x=>x.type!=="Hevy" && x.type!=="Separate");
@@ -690,6 +790,7 @@ function analyseWeek(db, dates, today, index, state) {
       }
     }
     const allBlocks=[...byMode,...independent];
+    row.likelyModes = allBlocks.filter(([,b])=>b.estimate).map(([m])=>m);
     row.modes = allBlocks.filter(([,b])=>!b.estimate).map(([m])=>m);
     trained.push(day);
     longest = Math.max(longest, ++streak);
@@ -720,7 +821,7 @@ function analyseWeek(db, dates, today, index, state) {
           : s.work >= 15
             ? "high-volume lifting"
             : null;
-      if (!(supporting && s.type===classType)) row.types.push(reason || (s.type==="Hevy" ? (s.work <= 5 ? "Short lifting" : "Lifting") :
+      if (!(supporting && s.type===classType)) row.types.push(reason || s.title || (s.type==="Hevy" ? (s.work <= 5 ? "Short lifting" : "Lifting") :
         modes[s.mode] || (s.type==="Separate" ? "Separate session" : row.areas[3].length ? "Gymnastics" : s.type)));
       if (!reason) continue;
       const item = { day, type: s.type, reason, volume: s.volume, conditioning:s.mode!=null };
@@ -798,13 +899,14 @@ function analyseWeek(db, dates, today, index, state) {
   }));
   const conditioning = blocks.map((items, i) => {
     const days = new Set(items.map(x=>x.day)).size;
+    const confirmedDays=new Set(items.filter(x=>!x.estimate).map(x=>x.day)).size;
     const frequency = days+" day"+(days===1?"":"s")+(items.length>days?" · "+items.length+" blocks":"");
     const known = items.filter((x) => !x.estimate && x.min > 0),
       minutes = Math.round(known.reduce((total, x) => total + x.min, 0)),
       active = items.filter(x=>!x.estimate && x.active>0),
       activeMin = Math.round(active.reduce((sum,x)=>sum+x.active,0));
     return {
-      name: modes[i],
+      name: modes[i],confirmedDays,likelyDays:days-confirmedDays,
       status: items.length && items.every(x=>x.estimate)
         ? "Estimated · "+frequency
         : items.length
@@ -858,7 +960,7 @@ function previousExposures(db,index,before,revision) {
   if (!cache || cache.revision!==revision) {
     const dates=new Set([...index.hevy.keys(),...index.wurq.keys()]);
     for(const [date,d] of Object.entries(db.days))
-      if(d?.status==="Done" || d?.classLogged || d?.neon?.length) dates.add(date);
+      if(d?.sessions?.length || d?.status==="Done" || d?.classLogged || d?.neon?.length) dates.add(date);
     cache={dates:[...dates].sort().reverse(),rows:new Map(),revision};
     if(revision) archived.set(db,cache);
   }
@@ -898,7 +1000,7 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
     const hits = r=>r.areas[i].length;
     const last = history.findLast(hits);
     const comparison = recent.flatMap(r=>r.areas[i]).findLast(x=>x.delta);
-    return {name,days:count(recent,hits),previousDays:count(older,hits),
+    return {name,days:count(recent,hits),likelyDays:count(recent,r=>!hits(r)&&r.likelyAreas?.has(i)),previousDays:count(older,hits),
       last:last?.date ?? archive.latest[i]?.date, evidence:last?.areas[i].map(x=>x.detail).join(" · ") ?? archive.latest[i]?.detail,
       comparison:comparison ? comparison.detail+comparison.delta : null};
   });
@@ -907,14 +1009,18 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
     const k=shift(lastSaturday,-7*i);
     const w=snapshot(k);
     const days=history.filter(r=>r.date>=w.start && r.date<=k);
-    return {start:w.start,done:w.groups.slice(0,3).map(g=>g.done),
+    return {start:w.start,done:w.groups.filter(g=>g.min>0).map(g=>g.done),
       unknown:count(days,r=>!r.trained && db.days[r.date]?.status!=="Rest" && !db.days[r.date]?.rest)};
   });
-  const targets = sets.groups.slice(0,3).map(({name,min},i)=>({name,min,
+  const visible=sets.groups.filter(g=>g.min>0);
+  const targets = visible.map(({name,min},i)=>({name,min,
     reached:count(weeks,w=>w.done[i]>=min),
+    shortfall:count(weeks,w=>w.done[i]<min && !w.unknown),
     uncertain:count(weeks,w=>w.done[i]<min && w.unknown>0)}));
   const heavy=r=>r.areas[1].some(x=>x.detail.startsWith("Heavy conditioning"));
   const rolling={start,end,weeks,targets,areas:areas28,
+    conditioning:modes.map((name,i)=>({name,confirmedDays:count(recent,r=>r.modes.includes(i)),
+      likelyDays:count(recent,r=>!r.modes.includes(i)&&r.likelyModes?.includes(i))})),
     vTaper:recent.reduce((n,r)=>n+r.v,0),heavyDays:count(recent,heavy),
     lastHeavy:history.findLast(heavy)?.date ?? archive.lastHeavy,mixedDays:count(recent,r=>r.modes.includes(1)),
     demanding:recent.reduce((n,r)=>n+(r.demand||0),0),previousDemanding:older.reduce((n,r)=>n+(r.demand||0),0),
@@ -922,8 +1028,10 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
     unknown:count(recent,r=>!r.trained && db.days[r.date]?.status!=="Rest" && !db.days[r.date]?.rest),
     overlaps:recent.flatMap(r=>r.clashes||[]).length};
   const best=targets.slice().sort((a,b)=>b.reached-a.reached)[0];
-  rolling.highlights=[rolling.vTaper+" V-taper session"+(rolling.vTaper===1?"":"s")+" logged in 28 days."];
-  if(best.reached) rolling.highlights.push(best.name+" reached the minimum in "+best.reached+" of 4 completed weeks.");
+  rolling.highlights=rolling.vTaper?[rolling.vTaper+" V-taper session"+(rolling.vTaper===1?"":"s")+" logged in 28 days."]:[];
+  if(best?.reached) rolling.highlights.push(best.name+" minimum confirmed in "+best.reached+" completed week"+(best.reached===1?"":"s")+"."+
+    (best.uncertain?" "+best.uncertain+(best.uncertain===1?" week has":" weeks have")+" incomplete records.":""));
+  else if(best?.uncertain) rolling.highlights.push("More complete records are needed to assess consistency.");
   const change=areas28.find(a=>a.comparison);
   const loadChange=rolling.demanding-rolling.previousDemanding;
   const skill=areas28.slice(3).find(a=>Math.abs(a.days-a.previousDays)>=3);
@@ -933,8 +1041,8 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
   else if(skill) rolling.highlights.push(skill.name+" logged on "+skill.days+" days vs "+skill.previousDays+" in the previous 28 days.");
   else if(Math.abs(loadChange)>=4) rolling.highlights.push(rolling.demanding+" demanding sessions logged vs "+rolling.previousDemanding+" in the previous 28 days.");
   else if(rolling.trainingDays && !rolling.heavyDays) rolling.highlights.push("No heavy dumbbell conditioning confirmed.");
-  const met=sets.groups.slice(0,3).filter(g=>!g.left).map(g=>g.name.toLowerCase());
-  const gaps=sets.groups.slice(0,4).filter(g=>g.left);
+  const met=visible.filter(g=>!g.left).map(g=>g.name.toLowerCase());
+  const gaps=visible.filter(g=>g.left);
   const summary=[met.length ? "Minimum reached for "+met.join(" and ")+"." :
     view.load.trained.length ? view.load.trained.length+" training day"+(view.load.trained.length===1?"":"s")+" logged." : "No training recorded this week."];
   const priorities=[];
@@ -943,7 +1051,8 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
   else if(view.load.trained.length && gaps.length) {
     if(gaps[0].left>4) priorities.push("If fresh, prioritise "+gaps[0].exercise.toLowerCase()+" work in your next session.");
     else priorities.push("If fresh, try "+gaps.filter(g=>g.left<=4).slice(0,2).map(g=>g.left+" "+g.exercise.toLowerCase()+" set"+(g.left===1?"":"s")).join(" and ")+".");
-  } else if(rolling.trainingDays && !areas28[3].days && view.load.trained.length)
-    priorities.push("Bar muscle-ups haven’t appeared in 28 days. Consider a short technique block when fresh.");
+  }
+  if(!warning && rolling.trainingDays>=3 && !areas28[3].days && !areas28[3].likelyDays && view.load.trained.length && db.days[end]?.status!=="Rest"&&!db.days[end]?.rest)
+    priorities.push("No bar muscle-up practice recorded in 28 days. Consider a short technique block when fresh.");
   return {...view,summary,priorities,rolling};
 }

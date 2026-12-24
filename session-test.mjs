@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import {diaryTool} from "./app.mjs";
+const date="2025-03-30";
+let data,tag;
+function reset(d={},extra={}){
+  data={days:{[date]:d},h:[],wu:[],targets:[2100,1900,110],...extra};
+  tag="0";
+}
+const store={read:async()=>({data:structuredClone(data),tag}),write:async(next,prior)=>{
+  assert.equal(prior,tag);data=next;tag+="1";return {tag};
+}};
+const call=(name,args={})=>diaryTool(store,name,{date,...args},date);
+const save=(session,extra={})=>call("change_workout",{revision:tag,action:"add",session,...extra});
+const week=async()=> (await call("fitness_dashboard")).trainingWeek;
+async function note(text,extra={}){
+  reset({status:"Done",note:text,...extra});
+  return week();
+}
+for(const [text,status] of [
+  ["AMRAP 10, dumbbell snatches 22.5 kg","In conditioning"],
+  ["Dumbbell snatches 15 kg (Rx 22.5 kg)","Lighter"],
+  ["22.5 kg dumbbell snatches scaled to 15 kg","Lighter"],
+  ["15 kg dumbbell snatches, not 22.5 kg","Lighter"],
+  ["Incline dumbbell press at 24 kg","No record"]
+]){
+  const v=await note(text);
+  assert.match(v.development[1].detail||v.development[1].status,new RegExp(status==="In conditioning"?"Heavy conditioning":status));
+  if(status==="Lighter")assert.doesNotMatch(v.development[1].detail,/Heavy/);
+}
+const cls={classLogged:true,performed:{text:"AMRAP 10 dumbbell snatches 22.5 kg"}};
+const drop=await note("Started at 22.5 kg and dropped to 15 kg",cls);
+assert.match(drop.development[1].detail,/Heavy.*22.5.*15/);
+assert.equal(drop.sessions[0][2],"Scaled");
+for(const suffix of [", scaled",""]){
+  const v=await note("Today's WOD"+suffix,cls);
+  assert.equal(v.sessions[0][2],suffix?"Scaled":null);
+  assert.equal(v.rolling.heavyDays,0);
+}
+for(const [text,successes,best,failed] of [
+  ["I did 6 bar muscle-up singles",6,1],
+  ["I linked 3 bar muscle-ups",3,3],
+  ["6 failed BMU attempts",0,undefined,6],
+  ["4 singles and 2 failed attempts",4,1,2],
+  ["3 sets of 2 unbroken BMUs",6,2],
+  ["Practised bar muscle-up technique",undefined,undefined]
+]){
+  const v=await note(text,{performed:{text:"BMU practice"}});
+  const g=v.gymnastics[0];
+  assert.deepEqual([g.successes,g.best,g.failed],[successes,best,failed],text);
+}
+const sub=await note("Substituted chest-to-bar for BMUs");
+assert.equal(sub.gymnastics.length,0);
+assert.match(sub.coverage[3].detail,/chest-to-bar/i);
+for(const name of ["Karen","Fran","Grace","Isabel","Helen","Diane","Elizabeth","Cindy","Murph","Jackie"]){
+  reset({neon:[["Class",[[name,"8:17 - 5kg"]]]]});
+  const v=await week();
+  assert.equal(v.rolling.mixedDays,1,name);
+  if(["Karen","Fran","Helen","Cindy","Murph","Jackie"].includes(name)){
+    assert.equal(v.rolling.areas[2].likelyDays,1,name);
+    assert.equal(v.rolling.areas[2].days,0);
+  }
+  assert.equal((await call("weekly_sets")).groups.some(g=>g.done),false);
+}
+reset();
+const original="AMRAP 10 DB snatch 25 kg; 6 BMU singles; bench press 7 x 3";
+const session={type:"WOD",attendance:"confirmed",neon_date:date,standard:"scaled",conditioning:"mixed",
+  rounds:4,additional_reps:2,elapsed_seconds:600,active_seconds:480,rest_seconds:[60,60],rpe:8,source:"athlete",confidence:"confirmed",
+  movements:[{name:"DB snatch",actual_kg:[15],prescribed_kg:25},{name:"BMU",successful_reps:4,failed_attempts:2,largest_unbroken:1},
+  {name:"Bench press",sets:3,reps:5}]};
+const first=await save(session,{note:original});
+assert.equal(first.sets.groups[2].done,3);
+assert.equal((await week()).rolling.heavyDays,0);
+assert.equal((await week()).gymnastics[0].successes,4);
+assert.equal((await week()).gymnastics[0].failed,2);
+await assert.rejects(save(session),{status:409});
+await assert.rejects(save(session,{action:"replace",session_id:first.session_id,revision:"0"}),{status:409});
+await assert.rejects(save({...session,rpe:13}),{status:400});
+session.movements[0].actual_kg=[25,15];
+const corrected=await save(session,{action:"replace",session_id:first.session_id,note:"Corrected"});
+assert.equal((await week()).rolling.heavyDays,1);
+assert.equal(corrected.training[0].sessions[0].original_note,original);
+const second=await save({attendance:"confirmed",movements:[{name:"Bench press",sets:2}]},{distinct_session:true});
+assert.equal(second.sets.groups[2].done,5);
+assert.equal((await week()).sessions[0][1].length,2);
+assert.equal((await call("coach_brief")).recent[0].sessions.length,2);
+await save(undefined,{action:"bin",session_id:second.session_id});
+assert.equal(data.bin[0].value.id,second.session_id);
+assert.equal((await call("training_history")).training[0].sessions.length,1);
+for(const ref of ["hevy:a","neon:Class","wurq","diary"]){
+  reset(ref==="diary"?{status:"Done",note:"Bench press 4 x 6"}:ref==="neon:Class"?{neon:[["Class",[["Bench press","4 x 6"]]]]}:{},
+    ref==="hevy:a"?{h:[{id:"a",date,title:"Gym",ex:[["Bench press",Array(4).fill([20,6])]]}]}:
+    ref==="wurq"?{wu:[{date,text:"Bench press 4 x 6"}]}:{});
+  const x={attendance:"confirmed",import_ref:ref,movements:[{name:"Bench press",sets:2,reps:6}]};
+  assert.deepEqual((await call("training_history")).training[0].import_refs,[ref]);
+  assert.equal((await save(x)).sets.groups[2].done,2,ref);
+  assert.equal((await week()).sessions[0][1].length,1,ref);
+  await assert.rejects(save(x),{status:409});
+}
+reset();
+await save({attendance:"confirmed",standard:"scaled"});
+assert.equal((await week()).rolling.heavyDays,0);
+reset({classLogged:true,performed:{text:"AMRAP 10"},status:"Done"});
+const v=await week();
+assert.equal(v.conditioning[1].likelyDays,1);
+assert.equal(v.rolling.conditioning[1].likelyDays,1);
+assert.equal(v.rolling.mixedDays,0);
+assert(v.rolling.targets.every(t=>t.min>0&&t.uncertain===4&&!t.shortfall));
+assert.equal(v.rolling.targets.length,5);
+console.log("Structured sessions, annotation, scaling, benchmarks, attempts and incomplete periods passed");
