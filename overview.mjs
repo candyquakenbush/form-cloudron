@@ -706,7 +706,39 @@ function analyseWeek(db, dates, today, index, state) {
   };
 }
 
-export function weeklyOverview(db, dates, today, sets, index, end, shift, snapshot) {
+// The Durable Object replaces its decoded view whenever the diary revision
+// changes. Keep only sparse past exposure summaries on that immutable view.
+const archived = new WeakMap();
+function previousExposures(db,index,before,revision) {
+  let cache = revision && archived.get(db);
+  if (!cache || cache.revision!==revision) {
+    const dates=new Set([...index.hevy.keys(),...index.wurq.keys()]);
+    for(const [date,d] of Object.entries(db.days))
+      if(d?.status==="Done" || d?.classLogged || d?.neon?.length) dates.add(date);
+    cache={dates:[...dates].sort().reverse(),rows:new Map(),revision};
+    if(revision) archived.set(db,cache);
+  }
+  const latest=areas.map(()=>null);
+  let lastHeavy;
+  for(const date of cache.dates) {
+    if(date>=before) continue;
+    if(!cache.rows.has(date)) {
+      const state={start:before,records:[],prior:new Map(),previous:[],streak:0};
+      analyseWeek(db,[date],date,index,state);
+      const row=state.records[0];
+      cache.rows.set(date,row.areas.map(items=>items.map(x=>x.detail)));
+    }
+    const details=cache.rows.get(date);
+    details.forEach((items,i)=>{
+      if(items.length && !latest[i]) latest[i]={date,detail:items.join(" · ")};
+    });
+    if(!lastHeavy && details[1].some(x=>x.startsWith("Heavy conditioning"))) lastHeavy=date;
+    if(lastHeavy && latest.every(Boolean)) break;
+  }
+  return {latest,lastHeavy};
+}
+
+export function weeklyOverview(db, dates, today, sets, index, end, shift, snapshot, revision) {
   const state = {start:dates[0],records:[],prior:new Map(),previous:[],streak:0};
   let view;
   for(let offset=-84;offset<=0;offset+=7) {
@@ -717,12 +749,13 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
   const recent = history.filter(r=>r.date>=start);
   const older = history.filter(r=>r.date<start && r.date>=shift(start,-28));
   const count = (rows,fn)=>rows.filter(fn).length;
+  const archive = previousExposures(db,index,shift(dates[0],-84),revision);
   const areas28 = areas.map((name,i)=>{
     const hits = r=>r.areas[i].length;
     const last = history.findLast(hits);
     const comparison = recent.flatMap(r=>r.areas[i]).findLast(x=>x.delta);
     return {name,days:count(recent,hits),previousDays:count(older,hits),
-      last:last?.date, evidence:last?.areas[i].map(x=>x.detail).join(" · "),
+      last:last?.date ?? archive.latest[i]?.date, evidence:last?.areas[i].map(x=>x.detail).join(" · ") ?? archive.latest[i]?.detail,
       comparison:comparison ? comparison.detail+comparison.delta : null};
   });
   const lastSaturday = shift(end,-((new Date(end).getUTCDay()+1)%7));
@@ -739,7 +772,7 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
   const heavy=r=>r.areas[1].some(x=>x.detail.startsWith("Heavy conditioning"));
   const rolling={start,end,weeks,targets,areas:areas28,
     vTaper:recent.reduce((n,r)=>n+r.v,0),heavyDays:count(recent,heavy),
-    lastHeavy:history.findLast(heavy)?.date,mixedDays:count(recent,r=>r.modes.includes(1)),
+    lastHeavy:history.findLast(heavy)?.date ?? archive.lastHeavy,mixedDays:count(recent,r=>r.modes.includes(1)),
     demanding:recent.reduce((n,r)=>n+(r.demand||0),0),previousDemanding:older.reduce((n,r)=>n+(r.demand||0),0),
     trainingDays:count(recent,r=>r.trained),previousDays:count(older,r=>r.trained),
     unknown:count(recent,r=>!r.trained && db.days[r.date]?.status!=="Rest" && !db.days[r.date]?.rest),

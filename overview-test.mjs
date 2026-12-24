@@ -246,3 +246,20 @@ assert.equal(v.coverage[0].status,"Moderate");
 v=await check({"2025-03-22":neon(["Karen","8:20 Rx"]),[sun]:neon(["Karen","8:10 Rx"])},
  {wu:[{date:"2025-03-22",text:"Karen splits: 2:30, 2:45, 3:05"},{date:sun,text:"Karen splits: 2:40, 2:40, 2:50"}]});
 assert.match(v.development[2].detail,/split range 10 s vs 35 s/);
+{
+ const old="2022-02-01";
+ const data={days:{[old]:done("AMRAP 12 DB snatch 22.5 kg; 2 linked BMUs")},h:[{...hevy,date:old}],wu:[],targets:[2200,2000,120]};
+ let tag="v1";
+ const store={readView:async()=>({tag,data})};
+ const read=async()=> (await diaryTool(store,"fitness_dashboard",{date:sun},thu)).trainingWeek.rolling;
+ for(let n=0;n<2;n++){
+   const r=await read();
+   assert.equal(r.lastHeavy,old);
+   assert.equal(r.areas[0].last,old);
+   assert.equal(r.areas[3].last,old);
+   assert.equal(r.trainingDays,0);
+   assert.equal(r.heavyDays,0);
+ }
+ delete data.days[old];tag="v2";
+ assert.equal((await read()).lastHeavy,undefined);
+}

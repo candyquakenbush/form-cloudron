@@ -439,7 +439,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
       return index = trainingIndex(db, shift(k, 1-span), k);
     }
     const last = name === "coach_brief" && k > now ? now : k;
-    return index = trainingIndex(db, shift(last, ["fitness_dashboard","coach_brief"].includes(name) ? -91 : -6), week(k)[6]);
+    return index = trainingIndex(db, ["fitness_dashboard","coach_brief"].includes(name) ? "" : shift(last,-6), week(k)[6]);
   }
   if(name==="weekly_sets")return setSnapshot(db,k,now,training());
   const profile=revision=>({
@@ -557,7 +557,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
     const sets=setSnapshot(db,k,now,training());
     const end=k>now?now:k;
 
-    const trainingWeek = weeklyOverview(db,dates,now,sets,training(),end,shift,d=>setSnapshot(db,d,now,training()));
+    const trainingWeek = weeklyOverview(db,dates,now,sets,training(),end,shift,d=>setSnapshot(db,d,now,training()),store.readView ? record.tag : undefined);
     if(name==="coach_brief"){
       const latest=history(shift(end,-6),end);
       const periods=[0,7].map(offset=>{
