@@ -408,7 +408,7 @@
   group("Muscle coverage",hard.length?hard.length+" hard":active(w.coverage).length+" groups",w.coverage,
     "Estimated demand, separate from effective sets. ≈ marks possible class movements.");
   const modes=active(w.conditioning);
-  group("Conditioning",modes.length?modes.map(x=>x.name.split(" ")[0]).join(", "):"No record",w.conditioning,
+  group("Conditioning",modes.length?modes.map(x=>(x.status.startsWith("Estimated")?"≈ ":"")+x.name.split(" ")[0]).join(", "):"No record",w.conditioning,
     "Block times may include rest. Class estimates are excluded from recorded minutes. Formats can overlap.");
   group("CrossFit development",plural(active(w.development).filter(x=>x.status!=="Class format").length,"area"),w.development,
     "Class format indicates possible exposure only. Attendance and scores do not establish Rx.");
@@ -417,6 +417,12 @@
   row(load,"Longest run",plural(l.longest,"day"));
   row(load,"Demanding",plural(l.demanding.length,"session"),l.demanding.join("\n"));
   for(const [day,types,scaling] of w.sessions||[])row(load,date(day),[...types,scaling].filter(Boolean).join(" · "));
+  for(const warning of w.checks||[])add(load,"p",warning);
+  for(const g of w.gymnastics||[]){
+    const fields=[[g.attempts,"attempts"],[g.successes,"successful"],[g.singles,"singles"],[g.best,"best unbroken"]];
+    const text=fields.filter(pair=>pair[0]).map(pair=>pair.join(" ")).join(" · ");
+    if(text)row(load,date(g.date)+" · BMU",text);
+  }
   if(l.incomplete.length)add(load,"small","Partial details · "+l.incomplete.join(", "));
   for(const c of l.clashes)add(load,"p",c);
   if(!r)return;
@@ -424,9 +430,11 @@
   add(box,"p",r.highlights.join(" "),"insight");
   const past=section("Training history",plural(r.trainingDays,"day"));
   add(past,"small",date(r.start)+" – "+date(r.end)+" · "+r.unknown+" unrecorded days. Counts are recorded days unless labelled.");
+  row(past,"Demanding sessions",r.demanding+" vs "+r.previousDemanding+" previously");
+  row(past,"Possible overlaps",String(r.overlaps));
   row(past,"Mixed conditioning",plural(r.mixedDays,"day"));
-  row(past,"Heavy DB conditioning",r.lastHeavy?date(r.lastHeavy):"No recent record");
-  for(const a of r.areas)row(past,a.name,a.days+" days",[
+  row(past,"Heavy DB conditioning",plural(r.heavyDays,"day"),r.lastHeavy?"Last confirmed · "+date(r.lastHeavy):"No recent record");
+  for(const a of r.areas)row(past,a.name,plural(a.days,"day"),[
     "Previous 28 days · "+a.previousDays+" recorded",
     a.last?date(a.last)+" · "+a.evidence:"No confirmed exposure in the review period.",
     a.comparison||"Insufficient comparable results."

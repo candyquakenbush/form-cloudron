@@ -3726,8 +3726,32 @@
           if (n > 0 && n <= 20) add(line.trim(), n);
         }
       }
+// Resolve corrections at read time so a later sync or undo preserves the import.
+// Only one exact movement match can be corrected. Ambiguous imports stay intact.
+function reviewedDay(day, workouts) {
+  const note = day.note || "";
+  if (!/^Correct /mi.test(note)) return {day,workouts};
+  let neon = day.neon || [], check = false;
+  const lines = [];
+  for (const line of note.split("\n")) {
+    const m = line.match(/^Correct (Hevy|Neon) (.+?): (.+)$/i);
+    if (!m) { lines.push(line); continue; }
+    const gym = m[1].toLowerCase()==="hevy";
+    const groups = gym ? workouts.map(w=>w.ex) : neon.map(pair=>pair[1]);
+    const matches = groups.flat().filter(([name])=>name.toLowerCase()===m[2].toLowerCase());
+    if (matches.length!==1) { check=true; continue; }
+    const skip = /^skipped$/i.test(m[3]);
+    const sets = m[3].split(/,\s*/).map(s=>s.match(/^(\d+(?:\.\d+)?)\s*kg\s*[x×]\s*(\d+)$/i));
+    if (gym && !skip && sets.some(s=>!s || +s[2]<1)) { check=true; continue; }
+    const replace = parts => parts.flatMap(pair=>pair!==matches[0] ? [pair] : skip ? [] :
+      [[pair[0], gym ? sets.map(s=>[+s[1],+s[2]]) : m[3]]]);
+    if (gym) workouts=workouts.map(w=>({...w,ex:replace(w.ex)}));
+    else neon=neon.map(([title,parts])=>[title,replace(parts)]);
+  }
+  return {day:{...day,neon,note:lines.join("\n")},workouts,check};
+}
       function daySets(k) {
-        const d = db.days[k] || {},
+        const {day:d,workouts} = reviewedDay(db.days[k]||{},db.h.filter((x) => x.date === k)),
           lines = [],
           sums = muscles.map(() => [0, 0, 0]);
         function add(source, label, n) {
@@ -3737,7 +3761,7 @@
           lines.push({ source: ["Hevy", "Log", "WurQ"][source], label, n, i });
         }
         const seen = new Set();
-        for (const w of db.h.filter((x) => x.date === k)) {
+        for (const w of workouts) {
           const id = w.id || JSON.stringify([w.title, w.ex]);
           if (seen.has(id)) continue;
           seen.add(id);

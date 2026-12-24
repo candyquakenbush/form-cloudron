@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { timingSafeEqual, createHash, createHmac } from "node:crypto";
-import { weeklyOverview } from "./overview.mjs";
+import { weeklyOverview, reviewedDay } from "./overview.mjs";
 import { fetchHevy } from "./hevy.mjs";
 import { handler, calculateMeal } from "./api.mjs";
 
@@ -327,7 +327,7 @@ function setSnapshot(db,day,now,index){
         }
       }
       function daySets(k) {
-        const d = db.days[k] || {},
+        const {day:d,workouts} = reviewedDay(db.days[k]||{},index.hevy.get(k) || []),
           labels = [],
           sums = muscles.map(() => [0, 0, 0]);
         function add(source, label, n) {
@@ -337,7 +337,7 @@ function setSnapshot(db,day,now,index){
           labels.push(label);
         }
         const seen = new Set();
-        for (const w of index.hevy.get(k) || []) {
+        for (const w of workouts) {
           const id = w.id || JSON.stringify([w.title, w.ex]);
           if (seen.has(id)) continue;
           seen.add(id);
@@ -531,6 +531,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
       }else if(!a.note?.trim())fail();
       if(a.action==="replace" && !!d.performed !== !!source)fail(409);
       d.note=a.note?.trim()||"";
+      if(reviewedDay(d,training().hevy.get(k)||[]).check)fail(409);
       d.status="Done";d.classLogged=!!source;
       d.actual=source?.title||source?.type||(source?"CrossFit":a.kind==="supplement"?"Supplement":"Solo gym");
       if(source)d.performed={title:d.actual,text:source.text};
@@ -573,7 +574,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
           lastWeight:Object.keys(db.weights||{}).filter(d=>d<=end && db.weights[d]>0).sort().at(-1)},
         evidence:"Programme is planned only. Never infer Rx. Check actual results and corrections. Missing days are unknown. Meal logs may be partial."};
     } else overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end),
-      trainingWeek:compact ? {rolling:trainingWeek.rolling,sessions:trainingWeek.sessions,summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
+      trainingWeek:compact ? {checks:trainingWeek.checks,gymnastics:trainingWeek.gymnastics,rolling:trainingWeek.rolling,sessions:trainingWeek.sessions,summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
         development:trainingWeek.development,conditioning:trainingWeek.conditioning,
         coverage:trainingWeek.coverage.map(({name,status})=>({name,status}))} : trainingWeek};
   }

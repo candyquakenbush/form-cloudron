@@ -222,3 +222,24 @@ assert.equal(v.rolling.areas[3].comparison,null);
  assert.deepEqual(brief.notes,next.notes);
  assert.deepEqual(brief.day,next.day);
 }
+{
+ const note="Correct Hevy Back Squat: 45kg x 5, 45kg x 5\nCorrect Neon Bench Press: 2 x 6 @ 40kg";
+ const data={days:{[sun]:{...done(note),...neon(["Bench Press","6 x 6 @ 50kg"])}},h:[hevy],wu:[],targets:[2200,2000,120]};
+ const view=await diaryTool({read:async()=>({data})},"fitness_dashboard",{date:sun},sun);
+ assert.equal(view.week.groups[2].done,2);
+ assert.match(view.trainingWeek.development[0].detail,/45 kg/);
+ assert.equal(data.h[0].ex[0][1][0][0],50);
+ assert.equal(data.days[sun].neon[0][1][0][1],"6 x 6 @ 50kg");
+}
+v=await check({[sun]:done("6 BMU singles"),[mon]:done("6 unbroken BMUs"),[tue]:done("5 BMU attempts")});
+assert.deepEqual(v.gymnastics.map(x=>x.best),[1,6,undefined]);
+assert.equal(v.gymnastics[2].attempts,5);
+assert.equal(v.gymnastics[2].successes,undefined);
+v=await check({[sun]:neon(["AMRAP DB snatches 22.5 kg","5 + 3"])});
+assert.equal(v.development[1].status,"No record");
+v=await check({[sun]:done("AMRAP RX: DB snatch 22.5 kg"),[mon]:done("HIIT intervals"),[tue]:done("AMRAP DB cleans 20 kg")});
+assert.equal(v.development[1].status,"Lighter conditioning");
+assert.equal(v.conditioning[2].status,"No record");
+v=await check({[sun]:done("AMRAP 12 DB snatch 22.5 kg"),[mon]:done("100 air squats")});
+assert.equal(v.rolling.heavyDays,1);
+assert.equal(v.coverage[0].status,"Moderate");
