@@ -3710,7 +3710,7 @@
       function noteSets(note, add) {
         for (const line of String(note || "").split(/[,;·\n]+/)) {
           if (
-            /\d+\s*[×x]\s*\d+(?:[.,]\d+)?\s*(?:kg|lb)|amrap|emom|round|circuit|metcon|skipp|planned|tomorrow|didn.t|instead|not |no |failed|warm.?up/i.test(
+            /\d+\s*[×x]\s*\d+(?:[.,]\d+)?\s*(?:kg|lb)|amrap|emom|round|circuit|metcon|skipp|planned|prescribed|target|tomorrow|didn.t|instead|not |no |failed|warm.?up|swapped|substituted|replaced|scaled from/i.test(
               line,
             )
           )
@@ -3774,12 +3774,21 @@ function reviewedDay(day, workouts) {
         for(const [,parts] of d.neon||[]){
           for(const [label,score] of parts){
             const n=Number(score.match(/^(\d{1,2})\s*[x×]\s*\d+\b/i)?.[1]), i=muscleFor(label);
-            if(i>=0&&n>0&&n<=20&&!/imported|warm.?up|failed/i.test(score)){
+            if(i>=0&&n>0&&n<=20&&!/imported|warm.?up|failed|skipped|planned|prescribed/i.test(score+" "+label) && !/\b(?:amrap|emom|wod|metcon|rounds?)\b/i.test(label) && !/^\d+\s*[x×]\s*0\b/i.test(score)){
               imported[i]+=n;lines.push({source:"Neon",label,n,i});
             }
           }
         }
-        if (logged) noteSets(d.note, (l, n) => add(1, l, n));
+        const [primary,...separate] = (d.note||"").split(/^\s*Separate session:\s*/im);
+        const extra = muscles.map(()=>0);
+        if (logged) {
+          noteSets(primary, (l, n) => add(1, l, n));
+          for (const part of separate) noteSets(part,(label,n)=>{
+            const i=muscleFor(label);
+            if (i>=0) extra[i]+=n;
+            lines.push({source:"Separate session", label,n,i});
+          });
+        }
         // An attended programme is never proof of completed sets.
         imported.forEach((n,i)=>sums[i][1]=Math.max(sums[i][1],n));
         const paired =
@@ -3799,7 +3808,7 @@ function reviewedDay(day, workouts) {
           ...lines.map((x) => x.label),
         ].some((x) => x && dynamicPull(x));
 
-        const automatic = sums.map((row) => Math.max(...row));
+        const automatic = sums.map((row,i) => Math.max(...row)+extra[i]);
         const counts = automatic.map((n, i) =>
           Number.isInteger(d.setTotals?.[i]) &&
           d.setTotals[i] >= 0 &&
@@ -3808,7 +3817,7 @@ function reviewedDay(day, workouts) {
             : n,
         );
         const overlap = sums.some((row) => row.filter(Boolean).length > 1);
-        const signature = JSON.stringify([logged, !!result, sums, paired]);
+        const signature = JSON.stringify([logged, !!result, sums, paired, ...(separate.length?[extra]:[])]);
         const review =
           (logged || !!result || overlap) && d.setReview !== signature;
         return {
@@ -3984,7 +3993,7 @@ function reviewedDay(day, workouts) {
                 esc(hevyStatus()) +
                 "</p>"
               : "") +
-            "<details><summary>How sets are counted</summary><p>Sunday to Saturday. Only completed work counts. Check the figures after class. Review any light sets and scaled movements. No automatic credit for WOD rounds, planned classes or warm-ups.</p><p>One primary group per exercise. Strict pull-ups and pulldowns count for lats, rows for upper/mid-back, presses for chest. Arms and traps need direct work. Kipping and butterfly pull-ups count as pulling workload only. WurQ adds no sets on a day with a completed training log or Hevy workout. On its own, WurQ can supply explicit working sets for review. If Hevy and the training log overlap, the higher count wins for each muscle. Edit the day total if they were separate sessions.</p><p>Starting ranges for the first 8–12 weeks of 2027. Review them after that block.</p></details>",
+            "<details><summary>How sets are counted</summary><p>Sunday to Saturday. Only completed work counts. Check the figures after class. Review any light sets and scaled movements. No automatic credit for WOD rounds, planned classes or warm-ups.</p><p>One primary group per exercise. Strict pull-ups and pulldowns count for lats, rows for upper/mid-back, presses for chest. Arms and traps need direct work. Kipping and butterfly pull-ups count as pulling workload only. WurQ adds no sets on a day with a completed training log or Hevy workout. On its own, WurQ can supply explicit working sets for review. If Hevy and the training log overlap, the higher count wins for each muscle. For additional work, start a new line with Separate session: and list those exercises. Check the day total when imports overlap.</p><p>Starting ranges for the first 8–12 weeks of 2027. Review them after that block.</p></details>",
         );
       }
       function editSets(k) {

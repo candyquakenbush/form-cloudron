@@ -306,6 +306,12 @@
     }
 
 .weekView{overflow-wrap:anywhere}
+input[type=date]{min-height:44px;font-size:16px}
+main a{display:inline-flex;align-items:center;min-height:44px}
+header{flex-wrap:wrap}
+.set{padding:3px 0}
+.track{margin:5px 0}
+.weekView{margin-top:14px}
 .weekView .fold>summary{min-height:46px;font-weight:600}
 .weekView details>summary{min-height:44px}
 .weekView .fold>summary strong{max-width:44%}
@@ -412,7 +418,7 @@
     "Estimated demand, separate from effective sets. ≈ marks possible class movements.");
   const modes=active(w.conditioning);
   group("Conditioning",modes.length?modes.map(x=>(x.status.startsWith("Estimated")?"≈ ":"")+x.name.split(" ")[0]).join(", "):"No record",w.conditioning,
-    "Block times may include rest. Class estimates are excluded from recorded minutes. Formats can overlap.");
+    "Elapsed time can include rest. Active time is shown separately when reported. Estimated class times are excluded.");
   group("CrossFit development",plural(active(w.development).filter(x=>x.status!=="Class format").length,"area"),w.development,
     "Class format indicates possible exposure only. Attendance and scores do not establish Rx.");
   const load=section("Training load & recovery",plural(l.trained.length,"day"));

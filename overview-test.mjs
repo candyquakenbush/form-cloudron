@@ -255,6 +255,31 @@ assert.equal(v.coverage[2].status,"Moderate");
 v=await check({[sun]:done("AMRAP · active time 08:30")});
 assert.match(v.conditioning[1].status,/≈9 min/);
 assert.match(v.conditioning[1].detail,/active time/);
+v=await check({[sun]:done("AMRAP 12, active time 08:30; 2 BMU singles; 3 linked BMUs\nSeparate session: EMOM 10; 2 BMU singles")},
+  {wu:[{date:sun,text:"AMRAP 12; 5 BMUs"}]});
+assert.match(v.conditioning[1].status,/1 day · 2 blocks · ≈22 min/);
+assert.match(v.conditioning[1].detail,/12 min elapsed · active time ≈9 min/);
+assert.equal(v.gymnastics[0].successes,7);
+assert.equal(v.gymnastics[0].best,3);
+assert.equal(v.sessions[0][1].length,2);
+v=await check({[sun]:done("AMRAP 10 scaled from DB snatch 22.5 kg to 15 kg; replaced 5 BMUs with 5 pull-ups")});
+assert.equal(v.development[1].status,"Lighter conditioning");
+assert.equal(v.development[3].status,"No record");
+assert.equal(v.rolling.heavyDays,0);
+v=await check({[sun]:done("AMRAP 10 DB snatch 15 kg then 22.5 kg")});
+assert.equal(v.rolling.heavyDays,1);
+v=await check({[sun]:done("Back squat 3 x 5 at 50% of 1RM")});
+assert.equal(v.coverage[0].status,"Light");
+v=await check({[sun]:done("Back squat 3 x 5 at 85% of 1RM")});
+assert.equal(v.coverage[0].status,"Moderate");
+assert.match(v.load.demanding[0],/relative load/);
+{
+ const data={days:{[sun]:done("Bench press 3 x 6\nSeparate session: Bench press 2 x 5")},h:[{...hevy,ex:[["Bench press",Array(3).fill([40,6])]]}],wu:[],targets:[2000,1800,100]};
+ const read=()=>diaryTool({read:async()=>({data})},"weekly_sets",{date:sun},thu);
+ assert.equal((await read()).groups[2].done,5);
+ data.days[sun].setTotals={2:4};
+ assert.equal((await read()).groups[2].done,4);
+}
 v=await check({[sun]:neon(["AMRAP DB snatches 22.5 kg","5 + 3"])});
 assert.equal(v.development[1].status,"No record");
 v=await check({[sun]:done("AMRAP RX: DB snatch 22.5 kg"),[mon]:done("HIIT intervals"),[tue]:done("AMRAP DB cleans 20 kg")});

@@ -310,7 +310,7 @@ function setSnapshot(db,day,now,index){
       function noteSets(note, add) {
         for (const line of String(note || "").split(/[,;·\n]+/)) {
           if (
-            /\d+\s*[×x]\s*\d+(?:[.,]\d+)?\s*(?:kg|lb)|amrap|emom|round|circuit|metcon|skipp|planned|tomorrow|didn.t|instead|not |no |failed|warm.?up/i.test(
+            /\d+\s*[×x]\s*\d+(?:[.,]\d+)?\s*(?:kg|lb)|amrap|emom|round|circuit|metcon|skipp|planned|prescribed|target|tomorrow|didn.t|instead|not |no |failed|warm.?up|swapped|substituted|replaced|scaled from/i.test(
               line,
             )
           )
@@ -350,12 +350,21 @@ function setSnapshot(db,day,now,index){
         for(const [,parts] of d.neon||[]){
           for(const [label,score] of parts){
             const n=Number(score.match(/^(\d{1,2})\s*[x×]\s*\d+\b/i)?.[1]), i=muscleFor(label);
-            if(i>=0&&n>0&&n<=20&&!/imported|warm.?up|failed/i.test(score)){
+            if(i>=0&&n>0&&n<=20&&!/imported|warm.?up|failed|skipped|planned|prescribed/i.test(score+" "+label) && !/\b(?:amrap|emom|wod|metcon|rounds?)\b/i.test(label) && !/^\d+\s*[x×]\s*0\b/i.test(score)){
               imported[i]+=n;labels.push(label);
             }
           }
         }
-        if (logged) noteSets(d.note, (l, n) => add(1, l, n));
+        const [primary,...separate] = (d.note||"").split(/^\s*Separate session:\s*/im);
+        const extra = muscles.map(()=>0);
+        if (logged) {
+          noteSets(primary, (l, n) => add(1, l, n));
+          for (const part of separate) noteSets(part,(label,n)=>{
+            const i=muscleFor(label);
+            if (i>=0) extra[i]+=n;
+            labels.push(label);
+          });
+        }
         // An attended programme is never proof of completed sets.
         imported.forEach((n,i)=>sums[i][1]=Math.max(sums[i][1],n));
         const paired =
@@ -375,7 +384,7 @@ function setSnapshot(db,day,now,index){
           ...labels,
         ].some((x) => x && dynamicPull(x));
 
-        const automatic = sums.map((row) => Math.max(...row));
+        const automatic = sums.map((row,i) => Math.max(...row)+extra[i]);
         const counts = automatic.map((n, i) =>
           Number.isInteger(d.setTotals?.[i]) &&
           d.setTotals[i] >= 0 &&
@@ -384,7 +393,7 @@ function setSnapshot(db,day,now,index){
             : n,
         );
         const overlap = sums.some((row) => row.filter(Boolean).length > 1);
-        const signature = JSON.stringify([logged, !!result, sums, paired]);
+        const signature = JSON.stringify([logged, !!result, sums, paired, ...(separate.length?[extra]:[])]);
         const review =
           (logged || !!result || overlap) && d.setReview !== signature;
         return { k, counts, kipping, review };

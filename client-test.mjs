@@ -145,6 +145,10 @@ D().status="Done";D().note="Lat pulldown × 4, incline DB press × 3, pec deck �
 db.wu=[{date:day,text:"7 rounds, AMRAP 20, 5 sets bench press"}]
 assert.equal(numbers(),"4,4,5,3,2,0,0")
 assert(daySets(day).overlap)
+const originalNote=D().note
+D().note+="\\nSeparate session: Bench press 2 x 6"
+assert.equal(numbers(),"4,4,7,3,2,0,0")
+D().note=originalNote
 assert.equal(current().review.length,1)
 volumeView()
 assert($('sheet').innerHTML.includes('4 left'))

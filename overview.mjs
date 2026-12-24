@@ -40,7 +40,7 @@ const normal = (s) =>
 const short = (s) => s.replace(/\s+/g, " ").trim().slice(0, 120);
 const bmu = /bar muscle ?ups?|\bbmus?\b/;
 const dbMove = /\b(?:dbs?|dumbbells?)\b/;
-const legWod = /wall ?balls?|thrusters?|burpees?|\brun(?:ning|s)?\b|loaded lunges?|\bkaren\b/;
+const legWod = /wall ?balls?|thrusters?|burpees?|\brun(?:ning|s)?\b|(?:loaded|db|dumbbell) lunges?|\bkaren\b/;
 const lower = /\b(?:front squat|back squat|deadlift)s?\b|^squat \(barbell\)/;
 const oly = /\b(?:cleans?|jerks?|snatch(?:es)?)\b/;
 const engine =
@@ -53,13 +53,16 @@ const empty = () => [0, 0, 0, 0, 0];
 // Dumbbell loads must be next to the movement, never a barbell load elsewhere
 // in a mixed session. Preserve the load context in the evidence line.
 function dumbbell(t) {
-  for (const part of t.split(/[,;]|\band\b|\bthen\b/)) {
+  const loads = new Set();
+  for (const part of t.split(/[,;]|\band\b|\bthen\b(?!\s*\d+(?:\.\d+)?\s*kg)/)) {
     if (!dbMove.test(part) || !/snatch|clean|front squat|thruster|devil|lunge|push press|maker|cluster|hang to overhead/.test(part)) continue;
     if (/barbell|incline|curl|lateral raise|bench|failed|instead|prescribed|target|\brx\s*:/.test(part)) continue;
     const kg = [...part.matchAll(/\b(\d+(?:\.\d+)?)\s*kg\b/g)];
-    if (kg.length !== 1 || /combined|total weight|pair weighing/.test(part)) return "Unknown load";
-    return +kg[0][1] >= 22.5 ? "Heavy" : "Lighter";
+    if (!kg.length || /combined|total weight|pair weighing|either|\bor\b|\/|per pair|between|up to|optional|rx weight/.test(part) ||
+        kg.length > 1 && !/\b(?:then|to|dropped|started|finished)\b/.test(part)) loads.add("Unknown load");
+    else loads.add(kg.some(x=>+x[1]>=22.5) ? "Heavy" : "Lighter");
   }
+  return ["Heavy","Lighter","Unknown load"].find(x=>loads.has(x));
 }
 function mode(text) {
   if (
@@ -100,10 +103,29 @@ function duration(text) {
   const m = text.match(/\b(\d{1,3})\s*(?:minutes?|mins?\b)/i);
   return m ? +m[1] : null;
 }
-function timing(text, source) {
-  if (/\bactive(?: time)?\b/i.test(text)) return source + " · active time";
-  if (/\belapsed\b/i.test(text)) return source + " · elapsed time";
-  return source;
+function timing(text) {
+  const active = text.match(/\b(?:active(?: work)?(?: time)?|work time)\s*[:=·]?\s*(\d{1,3})(?::([0-5]\d)\b|\s*min(?:ute)?s?\b)/i);
+  const minutes = active ? +active[1]+Number(active[2]||0)/60 : null;
+  const elapsed = duration(active ? text.replace(active[0],"") : text);
+  return {elapsed,active:minutes && (!elapsed || minutes<=elapsed) ? minutes : null};
+}
+function performedLine(line) {
+  // Keep just the performed side of a clearly directional substitution.
+  const prefix = line.match(/^((?:(?:amrap|emom|metcon|wod|conditioning)\s*\d*\s*[:·-]?\s*)?)(?:scaled|swapped|replaced|substituted)\s+(?:from\s+)?(.+?)\s+(to|with|for)\s+(.+)$/i);
+  if (prefix) {
+    let replacement = /^substituted/i.test(line.slice(prefix[1].length)) && prefix[3].toLowerCase()==="for" ? prefix[2] : prefix[4];
+    if (/^\d+(?:\.\d+)?\s*kg$/i.test(replacement) && dbMove.test(normal(prefix[2])))
+      replacement = prefix[2].replace(/\b\d+(?:\.\d+)?\s*kg\b/gi,"")+" "+replacement;
+    return prefix[1]+replacement;
+  }
+  return line.replace(/\s+(?:instead of|rather than|in place of)\s+.+$/i,"");
+}
+function relativeDemand(text) {
+  const pct = text.match(/\b(\d{2,3})\s*%\s*(?:of\s+)?(?:my\s+)?(?:1\s*rm|one rep max)\b/i);
+  if (pct && +pct[1]>=85 && +pct[1]<=100) return 1;
+  if (hard.test(text) || /\b[01]\s*(?:rir|reps? in reserve)\b/.test(text)) return 1;
+  if ((pct && +pct[1]<55) || /\brpe\s*[1-5]\b|\b[5-9]\s*rir\b/.test(text)) return -1;
+  return 0;
 }
 function lift(name, score) {
   const m = score.match(
@@ -301,12 +323,13 @@ function analyseWeek(db, dates, today, index, state) {
       seen = new Set(),
       byMode = new Map();
     const board = (d.neon || []).filter(([, p]) =>
-      p.some(([, s]) => s && !/^(?:\(Deleted workout\)|dns|did not start)$/i.test(s)),
+      p.some(([, s]) => s && !/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s)),
     );
-    const scaled = /\bscaled\b|not rx/i.test(d.note || "");
+    const [primary,...separate] = (d.status==="Done" || d.classLogged ? d.note || "" : "").split(/^\s*Separate session:\s*/im);
+    const scaled = /\bscaled\b|not rx|instead of|substituted|replaced|swapped/i.test(primary);
     const logged = d.status === "Done" || d.classLogged === true;
     const notes = logged
-      ? [!d.performed && !d.classLogged && !board.length && !report && d.actual, d.note]
+      ? [!d.performed && !d.classLogged && !board.length && !report && !separate.length && d.actual, primary]
           .filter(Boolean)
           .join("\n")
       : "";
@@ -317,11 +340,21 @@ function analyseWeek(db, dates, today, index, state) {
             /programming notes|movement goals|scaling options|kilograms:|\brx\s*:/i,
           )[0]
         : "";
-    const addBlock = (m, min, why, estimate = false) => {
+    const independent = [];
+    let gymSource = "log";
+    const gymnastics = new Map();
+    const addBlock = (m, min, why, estimate = false, active = null, own = false) => {
       if (m < 0) return;
+      const block = {day,min,why,estimate,active};
+      if (own) { independent.push([m,block]); return; }
       const old = byMode.get(m);
-      if (why==="WurQ" && old && min && old.why!=="Diary") {
-        byMode.set(m,{day,min,why,estimate});
+      if (old && !old.estimate && why==="WurQ") {
+        if (old.why==="Diary") old.min ??= min;
+        if (active && (!old.min || active<=old.min)) old.active ??= active;
+        return;
+      }
+      if (old && !estimate && !old.estimate && why==="Diary" && old.why==="Diary" && old.min && min) {
+        independent.push([m,block]);
         return;
       }
       if (
@@ -329,7 +362,7 @@ function analyseWeek(db, dates, today, index, state) {
         (!estimate && old.estimate) ||
         (!old.min && min && (old.estimate || !estimate))
       )
-        byMode.set(m, { day, min, why, estimate });
+        byMode.set(m, block);
     };
     function session(type) {
       const volume = empty(),
@@ -367,9 +400,11 @@ function analyseWeek(db, dates, today, index, state) {
         const stats = !est ? bmuStats(t, context) : {};
         const run = stats.run;
         if (!est) {
-          const gym = row.gym ??= {};
-          for (const key of ["attempts", "successes", "singles", "best"])
-            if (stats[key]) gym[key] = Math.max(gym[key] || 0, stats[key]);
+          const gym = gymnastics.get(gymSource) || {};
+          gymnastics.set(gymSource,gym);
+          for (const key of ["attempts", "successes", "singles"])
+            if (stats[key]) gym[key] = (gym[key] || 0) + stats[key];
+          if (stats.best) gym.best = Math.max(gym.best || 0,stats.best);
           if (stats.inConditioning) gym.inConditioning = true;
         }
         const kind = /attempt|miss|failed/.test(t) ? "Attempts" : run ? run.value + " linked" :
@@ -390,6 +425,7 @@ function analyseWeek(db, dates, today, index, state) {
       const id = h.id || JSON.stringify([h.title, h.ex]);
       if (seen.has(id)) continue;
       seen.add(id);
+      gymSource="hevy";
       const s = session("Hevy");
       if (/v[ -]?taper/i.test(h.title)) row.v++;
       for (const [name, all] of h.ex) {
@@ -433,14 +469,14 @@ function analyseWeek(db, dates, today, index, state) {
                 .join(", ")
             : stat;
         classify(
-          name + (kg ? " " + kg + " kg" : ""),
+          (bmu.test(normal(name)) && n ? rows.reduce((a,x)=>a+x[1],0)+" " : "") + name + (kg ? " " + kg + " kg" : ""),
           detail,
           gymLift(name, rows),
         );
       }
       const mt = mode(normal(h.title));
       if (mt >= 0)
-        addBlock(mt, duration(h.title), timing(h.title, "Hevy title"), true);
+        addBlock(mt, duration(h.title), "Hevy title", true, null, seen.size>1);
       if (!s.work) incomplete.add(day);
     }
     const classType =
@@ -449,12 +485,13 @@ function analyseWeek(db, dates, today, index, state) {
         : report
           ? "WurQ"
           : "Diary";
-    const extra = board.length || logged || report;
+    const extra = board.length || logged && (primary.trim() || !separate.length || d.classLogged) || report;
     // Do not label a wearable or a supplement as another lifting session.
     const supporting = seen.size && !board.length && !programme && !d.classLogged && (report || d.actual==="Supplement");
+    const movements = new Set();
     if (extra) {
+      gymSource="board";
       let s = session(classType);
-      const movements = new Set();
       for (const [b, [, pairs]] of board.entries()) {
         if (b > 0) s = session(classType);
         for (const [name, score] of pairs) {
@@ -464,7 +501,7 @@ function analyseWeek(db, dates, today, index, state) {
             result = lift(name, score) || (!scaled && benchmark(name, score));
           if(result?.unit==="s" && board.length===1) result.pace=pacing(report,name);
           const n = score.match(/^(\d{1,2})\s*[x×]\s*([1-9]\d*)\b/i);
-          if (/^(?:dnf|failed|dns|0 reps?)$/i.test(score)) continue;
+          if (/^(?:dnf|failed|dns|did not start|skipped|0 reps?)$/i.test(score) || excluded.test(score)) continue;
           const wod = /\bwod\b/.test(t);
           // A score against a class title cannot verify its listed movements or loads.
           if ((wod || engine.test(t)) && !benchmark(name,score)) {
@@ -473,7 +510,6 @@ function analyseWeek(db, dates, today, index, state) {
             if (!scaled) classify(t,"Programme only",undefined,true,true);
             continue;
           }
-          if (wod && !programme) incomplete.add(day);
           movements.add(t);
           const loaded =
             result?.unit === "kg" &&
@@ -488,6 +524,7 @@ function analyseWeek(db, dates, today, index, state) {
           const actual = dbMove.test(t) ? t.replace(/\d+(?:\.\d+)?\s*kg/g,"")+" "+normal(score) : text;
           classify(actual, text, result, wod || engine.test(t) || !!benchmark(name, score));
           const m = result?.unit==="s" ? 1 : mode(t);
+          if (m >= 0) s.mode=m;
           if (m === 2) s.effort = true;
           if (m >= 0 || (wod && /^\d+\s*\+\s*\d+/.test(score))) {
             const time = score.match(/^(\d+):([0-5]\d)(?:\s|$)/);
@@ -496,43 +533,73 @@ function analyseWeek(db, dates, today, index, state) {
               time ? +time[1] + +time[2] / 60 : null,
               short(text),
               m < 0,
+              null, byMode.has(m) && !byMode.get(m).estimate,
             );
           }
         }
       }
-      const observed = notes + "\n" + report;
-      const lines = [
-        ...new Set(
-          observed
-            .split(/[\n;]|\.\s+/)
-            .filter((x) => x.trim() && !excluded.test(x)),
-        ),
-      ];
+      const lines = parseLines(notes);
       const hasMetcon = !!programme && engine.test(normal(programme));
+      analyseLines(s,lines,"Diary");
+      analyseLines(s,parseLines(report).filter(x=>!lines.includes(x)),"WurQ");
+      if (scaled && classPlan) {
+        incomplete.add(day);
+        if (!byMode.size && mode(normal(classPlan.split(/programming notes|movement goals/i)[0]))===1)
+          addBlock(1,null,"Scaled class · format only",true);
+      }
+      if (programme) {
+        const t = normal(programme),
+          m = Math.min(1, mode(t));
+        if (m >= 0 && !byMode.size) addBlock(m, null, "Class format only", true);
+        for (const line of programme.split("\n")) {
+          const token = normal(line);
+          if (!token || excluded.test(token) || /\b(?:rx|beg|int|sc)\b|\bkg\b/i.test(token)) continue;
+          if ([...movements].some((x) => token.includes(x))) continue;
+          s.move(line, 0.5, line, true);
+          classify(token, line, undefined, hasMetcon, true);
+        }
+        incomplete.add(day);
+      }
+      if (!board.length && !programme && !s.volume.some(Boolean) && !byMode.size) incomplete.add(day);
+    }
+    for (const part of separate) {
+      if (!part.trim()) continue;
+      const s = session("Separate");
+      analyseLines(s,parseLines(part),"Separate session");
+    }
+    function parseLines(value) {
+      return [...new Set(value.split(/[\n;]|\.\s+/).map(x=>performedLine(x.trim())).filter(x=>x && !excluded.test(x)))];
+    }
+    function analyseLines(s,lines,source) {
+      const own = source==="Separate session", wearable = source==="WurQ";
+      gymSource=source;
       for (const line of lines) {
         const t = normal(line),
           m = mode(t);
         if (/\brx\s*:|\b(?:goal|aim|intended|aiming for)\b/.test(t)) continue;
-        if (report.includes(line) && notes.trim() && dumbbell(normal(notes)) && dumbbell(t)) continue;
+        if (wearable && notes.trim() && dumbbell(normal(notes)) && dumbbell(t)) continue;
         if (m >= 0) {
-          const source = report.includes(line) ? "WurQ" : "Diary";
-          addBlock(m, duration(line), timing(line, source));
+          const {elapsed,active}=timing(line);
+          addBlock(m,elapsed,source,false,active,own);
+          s.mode=m;
         }
-        if (m === 2 || hard.test(t)) s.effort = true;
-        if (/splits?|transitions?|mandatory rest|pacing/.test(t) && report.includes(line))
+        const relative=relativeDemand(t);
+        if (m === 2 || hard.test(t) || /\b[01]\s*(?:rir|reps? in reserve)\b/.test(t)) s.effort = true;
+        else if (relative>0) s.relative = true;
+        if (/splits?|transitions?|mandatory rest|pacing/.test(t) && wearable)
           row.metrics=short(line);
         const n = t.match(/\b(\d{1,2})\s*(?:sets?\b|[x×]\s*\d+)/);
-        const overlap = [...movements].some((x) => t.includes(x));
+        const overlap = !own && [...movements].some((x) => t.includes(x));
         if (
           !overlap &&
-          !(report.includes(line) && (notes.trim() || board.length))
+          !(wearable && (notes.trim() || board.length))
         ) {
           const effort =
             hard.test(t) ||
             (legWod.test(t) &&
               /\b(?:[3-9]\d|1\d\d) (?:wall ?balls?|thrusters?)/.test(t));
           const reps = Number(t.match(/\b(\d{1,3}) (?:air squats?|wall balls?|burpees?|thrusters?|lunges?|push ups?)/)?.[1]);
-          s.move(line, n ? Math.min(20, +n[1]) + Number(hard.test(t)) : reps >= 30 ? Math.min(6,reps/20) : effort ? 3 : 0.5, line);
+          s.move(line, n ? Math.min(20, +n[1]) * (relative<0 ? 0.5 : 1) + Number(relative>0) : reps >= 30 ? Math.min(6,reps/20) : effort ? 3 : 0.5, line);
         }
         classify(
           t,
@@ -542,39 +609,17 @@ function analyseWeek(db, dates, today, index, state) {
             /under fatigue|under time|rounds|pacing/.test(t) || /conditioning/.test(t),
         );
       }
-      if (scaled && classPlan) {
-        incomplete.add(day);
-        if (!byMode.size && mode(normal(classPlan.split(/programming notes|movement goals/i)[0]))===1)
-          addBlock(1,null,"Scaled class · format only",true);
+    }
+    if (gymnastics.size) {
+      const gym = row.gym = {};
+      const extraGym = gymnastics.get("Separate session") || {};
+      gymnastics.delete("Separate session");
+      for (const key of ["attempts","successes","singles","best"]) {
+        const base = Math.max(0,...Array.from(gymnastics.values(), g=>g[key]||0));
+        const extraCount = extraGym[key]||0;
+        if (base || extraCount) gym[key] = key==="best" ? Math.max(base,extraCount) : base+extraCount;
       }
-      if (programme) {
-        const t = normal(programme),
-          m = Math.min(1, mode(t));
-        if (
-          m >= 0 &&
-          (!byMode.size || (byMode.get(m)?.estimate && !byMode.get(m)?.min))
-        )
-          addBlock(m, null, "Class format only", true);
-        for (const line of programme.split("\n")) {
-          const token = normal(line);
-          if (
-            !token ||
-            excluded.test(token) ||
-            /\b(?:rx|beg|int|sc)\b|\bkg\b/i.test(token)
-          )
-            continue;
-          if ([...movements].some((x) => token.includes(x))) continue;
-          s.move(line, 0.5, line, true);
-          classify(token, line, undefined, hasMetcon, true);
-        }
-        incomplete.add(day);
-      }
-      if (
-        !board.length &&
-        !programme &&
-        (!lines.length || (!s.volume.some(Boolean) && !byMode.size))
-      )
-        incomplete.add(day);
+      if (extraGym.inConditioning || [...gymnastics.values()].some(g=>g.inConditioning)) gym.inConditioning=true;
     }
     if (!sessions.length) {
       (d.status === "Rest" || d.rest === true ? rest : unknown).push(day);
@@ -593,13 +638,14 @@ function analyseWeek(db, dates, today, index, state) {
     row.scaled = scaled;
     if (seen.size && (board.length || notes.trim()) && sessions.filter(x=>x.volume.some(Boolean)).length>1) {
       const gym=sessions.filter(x=>x.type==="Hevy");
-      const other=sessions.filter(x=>x.type!=="Hevy");
+      const other=sessions.filter(x=>x.type!=="Hevy" && x.type!=="Separate");
       if(gym.some(g=>other.some(o=>o.volume.some((v,j)=>v>=2 && g.volume[j]>=2)))) {
         row.check="Check whether the gym and diary entries overlap.";
         incomplete.add(day);
       }
     }
-    row.modes = [...byMode].filter(([,b])=>!b.estimate).map(([m])=>m);
+    const allBlocks=[...byMode,...independent];
+    row.modes = allBlocks.filter(([,b])=>!b.estimate).map(([m])=>m);
     trained.push(day);
     longest = Math.max(longest, ++streak);
     // Sum independently identified sessions from one source, then take the
@@ -610,33 +656,37 @@ function analyseWeek(db, dates, today, index, state) {
       s.volume.forEach((value, j) => (source[j] += value));
       sourceTotals.set(s.type, source);
     }
+    const separateVolume = sourceTotals.get("Separate") || empty();
+    sourceTotals.delete("Separate");
     for (let j = 0; j < muscles.length; j++) {
-      totals[j] += Math.max(...[...sourceTotals.values()].map((x) => x[j]));
+      totals[j] += separateVolume[j]+Math.max(0,...[...sourceTotals.values()].map((x) => x[j]));
       for (const s of sessions)
         for (const label of s.labels[j]) evidence[j].add(day + " · " + label);
     }
-    for (const [m, b] of byMode) blocks[m].push(b);
+    for (const [m, b] of allBlocks) blocks[m].push(b);
     const current = [];
     for (const s of sessions) {
       const reason = s.effort
         ? "reported hard effort"
+        : s.relative
+          ? "heavy relative load"
         : s.heavy
           ? "loaded lower-body work"
           : s.work >= 15
             ? "high-volume lifting"
             : null;
-      if (!(supporting && s.type!=="Hevy")) row.types.push(reason || (s.type==="Hevy" ? (s.work <= 5 ? "Short lifting" : "Lifting") :
-        row.modes.length ? modes[row.modes[0]] : row.areas[3].length ? "Gymnastics" : s.type));
+      if (!(supporting && s.type===classType)) row.types.push(reason || (s.type==="Hevy" ? (s.work <= 5 ? "Short lifting" : "Lifting") :
+        modes[s.mode] || (s.type==="Separate" ? "Separate session" : row.areas[3].length ? "Gymnastics" : s.type)));
       if (!reason) continue;
-      const item = { day, type: s.type, reason, volume: s.volume, conditioning:row.modes.length>0 };
+      const item = { day, type: s.type, reason, volume: s.volume, conditioning:s.mode!=null };
       // A manual description or WurQ report alone cannot establish a second session.
-      if (current.length && !board.length && !d.classLogged && !programme)
+      if (current.length && s.type!=="Hevy" && s.type!=="Separate" && !board.length && !d.classLogged && !programme)
         continue;
       for (const p of [...previous, ...current]) {
         const overlap = muscles.findIndex(
           (_, j) => s.volume[j] >= 3 && p.volume[j] >= 3,
         );
-        if (p.reason==="reported hard effort" && reason===p.reason && p.day!==day && p.conditioning && row.modes.length)
+        if (p.reason==="reported hard effort" && reason===p.reason && p.day!==day && p.conditioning && item.conditioning)
           clashes.push(p.day+" and "+day+" both included demanding conditioning.");
         else if (overlap >= 0)
           clashes.push(
@@ -702,21 +752,24 @@ function analyseWeek(db, dates, today, index, state) {
     detail: [...evidence[i]].slice(0, 6).join("\n"),
   }));
   const conditioning = blocks.map((items, i) => {
+    const days = new Set(items.map(x=>x.day)).size;
+    const frequency = days+" day"+(days===1?"":"s")+(items.length>days?" · "+items.length+" blocks":"");
     const known = items.filter((x) => !x.estimate && x.min > 0),
-      minutes = Math.round(known.reduce((total, x) => total + x.min, 0));
+      minutes = Math.round(known.reduce((total, x) => total + x.min, 0)),
+      active = items.filter(x=>!x.estimate && x.active>0),
+      activeMin = Math.round(active.reduce((sum,x)=>sum+x.active,0));
     return {
       name: modes[i],
       status: items.length && items.every(x=>x.estimate)
-        ? "Estimated · "+items.length+(items.length===1?" day":" days")
+        ? "Estimated · "+frequency
         : items.length
-        ? items.length +
-          (items.length === 1 ? " day" : " days") +
+        ? frequency +
           (minutes
             ? " · ≈" +
               minutes +
               " min" +
               (known.length < items.length ? " · " + (items.length-known.length) + " unknown" : "")
-            : "")
+            : activeMin ? " · ≈"+activeMin+" min active" : " · time unknown")
         : "No record",
       detail: items
         .map(
@@ -725,7 +778,8 @@ function analyseWeek(db, dates, today, index, state) {
             " · " +
             x.why +
             " · " +
-            (x.min ? "≈" + Math.round(x.min) + " min" : "time unknown") +
+            (x.min ? "≈" + Math.round(x.min) + " min elapsed" : "elapsed time unknown") +
+            (x.active ? " · active time ≈"+Math.round(x.active)+" min" : "") +
             (x.estimate ? " (estimated)" : ""),
         )
         .join("\n"),
@@ -823,7 +877,7 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
     unknown:count(recent,r=>!r.trained && db.days[r.date]?.status!=="Rest" && !db.days[r.date]?.rest),
     overlaps:recent.flatMap(r=>r.clashes||[]).length};
   const best=targets.slice().sort((a,b)=>b.reached-a.reached)[0];
-  rolling.highlights=[rolling.vTaper+" V-taper sessions logged in 28 days."];
+  rolling.highlights=[rolling.vTaper+" V-taper session"+(rolling.vTaper===1?"":"s")+" logged in 28 days."];
   if(best.reached) rolling.highlights.push(best.name+" reached the minimum in "+best.reached+" of 4 completed weeks.");
   const change=areas28.find(a=>a.comparison);
   const loadChange=rolling.demanding-rolling.previousDemanding;
@@ -837,7 +891,7 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
   const met=sets.groups.slice(0,3).filter(g=>!g.left).map(g=>g.name.toLowerCase());
   const gaps=sets.groups.slice(0,4).filter(g=>g.left);
   const summary=[met.length ? "Minimum reached for "+met.join(" and ")+"." :
-    view.load.trained.length ? view.load.trained.length+" training days logged." : "No training recorded this week."];
+    view.load.trained.length ? view.load.trained.length+" training day"+(view.load.trained.length===1?"":"s")+" logged." : "No training recorded this week."];
   const priorities=[];
   const warning=recent.slice(-2).filter(r=>r.date>=dates[0]).flatMap(r=>r.clashes||[]).at(-1);
   if(warning) summary.push(warning);
