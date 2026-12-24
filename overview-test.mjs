@@ -66,7 +66,7 @@ v = await check({ [mon]: cls });
 assert.equal(v.development[1].status, "No record");
 assert.equal(v.development[3].status, "Class format");
 assert.equal(v.load.demanding.length, 0);
-assert.match(v.conditioning[1].status, /16 min/);
+assert.match(v.conditioning[1].status, /1 day/);
 const hevy = {
   date: sun,
   title: "Gym",
@@ -172,8 +172,7 @@ v = await check(
     ],
   },
 );
-assert.equal(v.development[1].status, "Load only");
-assert.match(v.development[1].detail, /17 total reps vs 14/);
+assert.equal(v.development[1].status, "No record");
 console.log(
   "Dumbbell context, same-load reps, WurQ overlap, deleted results and skipped skills passed",
 );
@@ -187,3 +186,7 @@ assert.equal(v.development[4].status, "No record");
 v = await check({ [sun]: done("AMRAP 45 seconds. 6 BMU singles") });
 assert.doesNotMatch(v.conditioning[1].status, /45 min/);
 assert.doesNotMatch(v.development[3].detail, /linked vs/);
+assert.doesNotMatch((await check({[sun]:cls})).conditioning[1].status,/16 min/);
+assert.equal((await check({[sun]:{...cls,note:"Scaled"}})).development[3].status,"No record");
+for(const [note,status] of [["AMRAP DB snatch 15 kg","Lighter conditioning"],["AMRAP DB snatch","Unknown load conditioning"],["AMRAP DB snatch 22.5 kg","In conditioning"],["AMRAP incline dumbbell press 24 kg","No record"]])
+  assert.equal((await check({[sun]:done(note)})).development[1].status,status);

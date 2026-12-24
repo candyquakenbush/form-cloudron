@@ -348,7 +348,7 @@ assert.throws(()=>parseBoard('[["2024-02-31","Class",[["WOD","1"]]]]'));
 const previous=plus(k,-1);
 db.wods[previous]={title:"Press",text:"Bench press 3 x 6"};
 assert(logNamedWod("I did yesterday’s WOD"));
-assert.equal(daySets(previous).counts[2],3);
+assert.equal(daySets(previous).counts[2],0);
 undoEntry();assert(!D(previous).performed);
 recordEntry(k,{meal:{title:"Example",cal:100,pro:10}},"Saved");
 assert.equal(tot()[0],100);

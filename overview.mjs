@@ -40,7 +40,7 @@ const normal = (s) =>
 const short = (s) => s.replace(/\s+/g, " ").trim().slice(0, 120);
 const bmu = /bar muscle ?ups?|\bbmus?\b/;
 const dbMove = /\b(?:dbs?|dumbbells?)\b/;
-const legWod = /wall ?balls?|thrusters?|\bkaren\b/;
+const legWod = /wall ?balls?|thrusters?|burpees?|\brun(?:ning|s)?\b|loaded lunges?|\bkaren\b/;
 const lower = /\b(?:front squat|back squat|deadlift)s?\b|^squat \(barbell\)/;
 const oly = /\b(?:cleans?|jerks?|snatch(?:es)?)\b/;
 const engine =
@@ -52,19 +52,14 @@ const hard =
 const empty = () => [0, 0, 0, 0, 0];
 // Dumbbell loads must be next to the movement, never a barbell load elsewhere
 // in a mixed session. Preserve the load context in the evidence line.
-function heavyDB(t) {
-  return t
-    .split(/[,;]|\band\b|\bthen\b/)
-    .some(
-      (part) =>
-        dbMove.test(part) &&
-        !/barbell|back squat|deadlift.*bar|\brx\s*:|target|scaled|instead|\blb|prescribed|failed/.test(
-          part,
-        ) &&
-        [...part.matchAll(/\b(\d+(?:\.\d+)?)\s*kg\b/g)].some(
-          (x) => Number(x[1]) >= 22.5,
-        ),
-    );
+function dumbbell(t) {
+  for (const part of t.split(/[,;]|\band\b|\bthen\b/)) {
+    if (!dbMove.test(part) || !/snatch|clean|front squat|thruster|devil|lunge|push press|maker|cluster|hang to overhead/.test(part)) continue;
+    if (/barbell|incline|curl|lateral raise|bench|failed|instead|prescribed|target|\brx\s*:/.test(part)) continue;
+    const kg = [...part.matchAll(/\b(\d+(?:\.\d+)?)\s*kg\b/g)];
+    if (kg.length !== 1 || /combined|total weight|pair weighing/.test(part)) return "Unknown load";
+    return +kg[0][1] >= 22.5 ? "Heavy" : "Lighter";
+  }
 }
 function mode(text) {
   if (
@@ -187,7 +182,7 @@ function priorResults(db, start, keys) {
             keep(
               date,
               lift(name, score) ||
-                benchmark(name, score) ||
+                (!/scaled|not rx/i.test(d.note || "") && benchmark(name, score)) ||
                 (keys.has("linked-bmu") && linkedRun(name + " · " + score)),
             );
       }
@@ -256,6 +251,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
     const board = (d.neon || []).filter(([, p]) =>
       p.some(([, s]) => s && s !== "(Deleted workout)"),
     );
+    const scaled = /\bscaled\b|not rx/i.test(d.note || "");
     const logged = d.status === "Done" || d.classLogged === true;
     const notes = logged
       ? [!d.performed && (!report || d.classLogged) && d.actual, d.note]
@@ -263,7 +259,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
           .join("\n")
       : "";
     const programme =
-      logged && d.performed?.text
+      logged && !scaled && d.performed?.text
         ? d.performed.text.split(
             /programming notes|movement goals|scaling options|kilograms:|\brx\s*:/i,
           )[0]
@@ -287,7 +283,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
         const t = normal(name);
         muscles.forEach(([, rule], j) => {
           if (!rule.test(t)) return;
-          volume[j] += n;
+          volume[j] += n * (j === 2 && /wall ?ball|snatch/.test(t) ? 0.5 : 1);
           labels[j].add((est ? "≈ " : "") + short(example));
         });
       };
@@ -302,13 +298,10 @@ export function weeklyOverview(db, dates, today, sets, index) {
       const t = normal(name);
       if (lower.test(t) && !dbMove.test(t) && !context)
         exposure(0, detail, result, est);
-      if (!est && heavyDB(t)) {
-        dbConditioning ||= context;
-        exposure(
-          1,
-          detail + (context ? " · conditioning" : " · fatigue unknown"),
-          result,
-        );
+      const load = !est && dumbbell(t);
+      if (load) {
+        dbConditioning ||= context && load === "Heavy";
+        exposure(1, load + (context ? " conditioning · " : " practice · ") + detail, result);
       }
       if (legWod.test(t) && context) exposure(2, detail, result, est);
       if (bmu.test(t)) {
@@ -395,7 +388,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
           if (!score || score === "(Deleted workout)") continue;
           const text = name + " · " + score,
             t = normal(name),
-            result = lift(name, score) || benchmark(name, score);
+            result = lift(name, score) || (!scaled && benchmark(name, score));
           const n = score.match(/^(\d{1,2})\s*[x×]\s*([1-9]\d*)\b/i);
           if (/^(?:dnf|failed|dns|0 reps?)$/i.test(score)) continue;
           const wod = /\bwod\b/.test(t);
@@ -411,7 +404,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
           if (loaded) s.heavy = true;
           if (!excluded.test(score) && hard.test(normal(score)))
             s.effort = true;
-          classify(text, text, result, wod || legWod.test(t) || engine.test(t));
+          classify(text, text, result, wod || engine.test(t) || !!benchmark(name, score));
           const m = mode(t);
           if (m === 2) s.effort = true;
           if (m >= 0 || (wod && /^\d+\s*\+\s*\d+/.test(score))) {
@@ -450,25 +443,25 @@ export function weeklyOverview(db, dates, today, sets, index) {
             hard.test(t) ||
             (legWod.test(t) &&
               /\b(?:[3-9]\d|1\d\d) (?:wall ?balls?|thrusters?)/.test(t));
-          s.move(line, n ? Math.min(20, +n[1]) : effort ? 3 : 0.5, line);
+          const reps = Number(t.match(/\b(\d{1,3}) (?:air squats?|wall balls?|burpees?|thrusters?|lunges?|push ups?)/)?.[1]);
+          s.move(line, n ? Math.min(20, +n[1]) + Number(hard.test(t)) : reps >= 30 ? Math.min(6,reps/20) : effort ? 3 : 0.5, line);
         }
         classify(
           t,
           line,
           undefined,
           engine.test(t) ||
-            /under fatigue|under time|rounds|pacing/.test(t) ||
-            legWod.test(t),
+            /under fatigue|under time|rounds|pacing/.test(t) || /conditioning/.test(t),
         );
       }
       if (programme) {
         const t = normal(programme),
-          m = mode(t);
+          m = Math.min(1, mode(t));
         if (
           m >= 0 &&
           (!byMode.size || (byMode.get(m)?.estimate && !byMode.get(m)?.min))
         )
-          addBlock(m, duration(t), "Logged class block", true);
+          addBlock(m, null, "Class format only", true);
         for (const line of programme.split("\n")) {
           const token = normal(line);
           if (
@@ -556,7 +549,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
       i === 1 && items.length
         ? dbConditioning
           ? "In conditioning"
-          : "Load only"
+          : items.find(x=>x.line.includes(" conditioning · "))?.line.split(" · ")[1] || "Practice"
         : items.some((x) => !x.est)
           ? "Recorded"
           : items.length
@@ -582,7 +575,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
     detail: [...evidence[i]].slice(0, 6).join("\n"),
   }));
   const conditioning = blocks.map((items, i) => {
-    const known = items.filter((x) => x.min > 0),
+    const known = items.filter((x) => !x.estimate && x.min > 0),
       minutes = Math.round(known.reduce((total, x) => total + x.min, 0));
     return {
       name: modes[i],
@@ -593,7 +586,7 @@ export function weeklyOverview(db, dates, today, sets, index) {
             ? " · ≈" +
               minutes +
               " min" +
-              (known.length < items.length ? "*" : "")
+              (known.length < items.length ? " · " + (items.length-known.length) + " unknown" : "")
             : "")
         : "No record",
       detail: items

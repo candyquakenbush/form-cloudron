@@ -356,11 +356,7 @@ function setSnapshot(db,day,now,index){
           }
         }
         if (logged) noteSets(d.note, (l, n) => add(1, l, n));
-        if(d.performed && !d.neon?.length && !d.note){
-          const t=d.performed.text.split(/(?:^|\n)\s*(?:WOD|METCON|PROGRAMMING NOTES|AMRAP|EMOM)\b/i)[0];
-          const strength=t.replace(/([a-z][^\n]*)\n\s*(?=\d+\s*[×x])/gi,"$1 ");
-          noteSets(strength,(l,n)=>{if(muscleFor(l)>=0)add(1,l,n)});
-        }
+        // An attended programme is never proof of completed sets.
         imported.forEach((n,i)=>sums[i][1]=Math.max(sums[i][1],n));
         const paired =
           !!result &&
