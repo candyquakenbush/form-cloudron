@@ -401,6 +401,7 @@
   function group(title,hint,items,note){
     const block=section(title,hint);
     for(const item of items)row(block,item.name,item.status,item.detail);
+    if(items===w.conditioning)for(const [day,metrics] of w.measurements||[])row(block,date(day),"WurQ",metrics);
     add(block,"small",note);
   }
   const active=xs=>xs.filter(x=>x.status!=="No record");

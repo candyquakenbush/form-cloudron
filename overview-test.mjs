@@ -243,3 +243,6 @@ assert.equal(v.conditioning[2].status,"No record");
 v=await check({[sun]:done("AMRAP 12 DB snatch 22.5 kg"),[mon]:done("100 air squats")});
 assert.equal(v.rolling.heavyDays,1);
 assert.equal(v.coverage[0].status,"Moderate");
+v=await check({"2025-03-22":neon(["Karen","8:20 Rx"]),[sun]:neon(["Karen","8:10 Rx"])},
+ {wu:[{date:"2025-03-22",text:"Karen splits: 2:30, 2:45, 3:05"},{date:sun,text:"Karen splits: 2:40, 2:40, 2:50"}]});
+assert.match(v.development[2].detail,/split range 10 s vs 35 s/);

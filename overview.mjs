@@ -163,6 +163,15 @@ function linkedRun(text) {
   const value = Number(match?.[1] || match?.[2] || match?.[3]);
   if (value >= 2) return { key: "linked-bmu", value, unit: "linked" };
 }
+// Only attach splits to a single matching, explicitly Rx benchmark.
+function pacing(report, name) {
+  if (!normal(report).includes(normal(name))) return;
+  const match=report.match(/(?:round )?splits?\s*[:=]\s*((?:\d{1,2}:[0-5]\d\s*[,/]\s*)+\d{1,2}:[0-5]\d)/i);
+  if (!match) return;
+  const seconds=match[1].split(/[,/]/).map(t=>{const [m,s]=t.split(":").map(Number);return m*60+s;});
+  if(seconds.some(t=>t<=0))return;
+  return {count:seconds.length,spread:Math.max(...seconds)-Math.min(...seconds)};
+}
 function compare(now, prev) {
   if (!prev || prev.ambiguous) return "";
   const delta = +(now.value - prev.value).toFixed(2);
@@ -191,7 +200,8 @@ function compare(now, prev) {
     prev.date +
     " (" +
     (prev.unit === "kg" ? prev.value + " kg" : prev.value + " s") +
-    ")"
+    ")" + (now.pace && prev.pace?.count===now.pace.count ?
+      " · split range "+now.pace.spread+" s vs "+prev.pace.spread+" s" : "")
   );
 }
 
@@ -415,11 +425,12 @@ function analyseWeek(db, dates, today, index, state) {
           const text = name + " · " + score,
             t = normal(name),
             result = lift(name, score) || (!scaled && benchmark(name, score));
+          if(result?.unit==="s" && board.length===1) result.pace=pacing(report,name);
           const n = score.match(/^(\d{1,2})\s*[x×]\s*([1-9]\d*)\b/i);
           if (/^(?:dnf|failed|dns|0 reps?)$/i.test(score)) continue;
           const wod = /\bwod\b/.test(t);
           // A score against a class title cannot verify its listed movements or loads.
-          if ((wod || engine.test(t)) && !n && !benchmark(name,score)) {
+          if ((wod || engine.test(t)) && !benchmark(name,score)) {
             incomplete.add(day);
             addBlock(1,null,"Scored class · format only",true);
             if (!scaled) classify(t,"Programme only",undefined,true,true);
@@ -439,7 +450,7 @@ function analyseWeek(db, dates, today, index, state) {
             s.effort = true;
           const actual = dbMove.test(t) ? t.replace(/\d+(?:\.\d+)?\s*kg/g,"")+" "+normal(score) : text;
           classify(actual, text, result, wod || engine.test(t) || !!benchmark(name, score));
-          const m = mode(t);
+          const m = result?.unit==="s" ? 1 : mode(t);
           if (m === 2) s.effort = true;
           if (m >= 0 || (wod && /^\d+\s*\+\s*\d+/.test(score))) {
             const time = score.match(/^(\d+):([0-5]\d)(?:\s|$)/);
@@ -469,6 +480,8 @@ function analyseWeek(db, dates, today, index, state) {
         if (m >= 0)
           addBlock(m, duration(line), report.includes(line) ? "WurQ" : "Diary");
         if (m === 2 || hard.test(t)) s.effort = true;
+        if (/splits?|transitions?|mandatory rest|pacing/.test(t) && report.includes(line))
+          row.metrics=short(line);
         const n = t.match(/\b(\d{1,2})\s*(?:sets?\b|[x×]\s*\d+)/);
         const overlap = [...movements].some((x) => t.includes(x));
         if (
@@ -686,6 +699,7 @@ function analyseWeek(db, dates, today, index, state) {
       clashes,
       incomplete: [...incomplete],
     },
+    measurements:records.filter(r=>r.date>=dates[0] && r.metrics).map(r=>[r.date,r.metrics]),
     checks:records.filter(r=>r.date>=dates[0] && r.check).map(r=>r.date+" · "+r.check),
     gymnastics:records.filter(r=>r.date>=dates[0] && r.gym).map(r=>({date:r.date,...r.gym})),
     sessions:records.filter(r=>r.date>=dates[0] && r.trained).map(r=>[r.date,r.types,r.scaled?"Scaled":null]),
