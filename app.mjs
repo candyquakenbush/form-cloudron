@@ -60,6 +60,7 @@ export function createApp(env, store, feed, remote = fetch) {
         const scope=await env.pluginStore.get("coach-link");
         if(!["weekly_sets","daily_meals","change_meal"].includes(name) &&
           (!scope || !equal(hash(key).toString("hex"),scope))) return send(403,{});
+        if(name==="change_workout" && await env.pluginStore.get("workout-link")!==scope)return send(403,{});
         return send(200,await diaryTool(store,name,args,london(),feed));
       }
       if (path === "/wodboard" && req.method === "POST") {
@@ -150,17 +151,25 @@ export function createApp(env, store, feed, remote = fetch) {
         return send(401, { error: "Connect to Tits again." });
       if(path==="/diary-link" && env.pluginStore){
         const linked=await env.pluginStore.get("chat-link");
-        if(req.method==="GET")return send(200,{connected:!!linked,coach:!!linked&&linked===await env.pluginStore.get("coach-link")});
+        const access=async()=>({connected:!!linked,coach:!!linked&&linked===await env.pluginStore.get("coach-link"),workouts:!!linked&&linked===await env.pluginStore.get("workout-link")});
+        if(req.method==="GET")return send(200,await access());
         if(req.method==="POST"){
-          const {fingerprint,coach}=await json(256);
+          const {fingerprint,coach,workouts}=await json(256);
+          if(typeof workouts==="boolean"){
+            if(!linked||!(await access()).coach)return send(409,{});
+            if(workouts)await env.pluginStore.put("workout-link",linked);
+            else await env.pluginStore.delete("workout-link");
+            return send(200,await access());
+          }
           if(typeof coach==="boolean"){
             if(!linked)return send(409,{});
             if(coach)await env.pluginStore.put("coach-link",linked);
-            else await env.pluginStore.delete("coach-link");
+            else {await env.pluginStore.delete("coach-link");await env.pluginStore.delete("workout-link")}
             return send(200,{connected:true,coach});
           }
           if(fingerprint!==null && (typeof fingerprint!=="string"||!/^[a-f0-9]{64}$/.test(fingerprint)))return send(400,{});
           await env.pluginStore.delete("coach-link");
+          await env.pluginStore.delete("workout-link");
           if(fingerprint===null)await env.pluginStore.delete("chat-link");
           else if(typeof fingerprint==="string"&&/^[a-f0-9]{64}$/.test(fingerprint))
             await env.pluginStore.put("chat-link",fingerprint);
@@ -444,7 +453,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
   const days=a.days??(name==="weight_history"?90:7);
   if(!Number.isInteger(days)||days<1||days>(name==="weight_history"?366:31))fail();
   const start=shift(k,1-days);
-  if(name==="training_history")return {start,end:k,training:history(start,k)};
+  if(name==="training_history")return {start,end:k,training:history(start,k),revision:record.tag};
   if(name==="weight_history"){
     const weights=Object.entries(db.weights||{}).filter(([date,kg])=>inRange(date,start,k)&&Number.isFinite(kg)&&kg>0)
       .sort(([a],[b])=>b.localeCompare(a)).map(([date,kg])=>({date,kg}));
@@ -457,7 +466,37 @@ export async function diaryTool(store,name,a,now=london(),feed){
       .filter(e=>e.name.toLowerCase().includes(term)).map(e=>({date:d.date,...e}))));
     return {through:k,sessions:sessions.slice(0,20),more:sessions.length>20};
   }
-  if(name==="coach_brief"||name==="neon_week"){
+  if(name==="change_workout"){
+    if(!a.date||k>now||!["add","replace","bin"].includes(a.action))fail();
+    if(record.tag!==a.revision)fail(409);
+    const d=db.days[k]??={meals:[]};
+    const keys=["note","actual","classLogged","performed","status","setReview","setTotals","train"];
+    const has=!!(d.classLogged||d.performed||d.note);
+    if(a.action==="add"?has:!has)fail(409);
+    if(a.action==="bin"){
+      const value=Object.fromEntries(keys.filter(key=>key in d).map(key=>[key,d[key]]));
+      (db.bin??=[]).unshift({kind:"Training",k,value,label:[d.actual,d.note].filter(Boolean).join(" · ")||"Training"});
+      for(const key of keys)delete d[key];
+    }else{
+      if(!["neon","solo"].includes(a.kind)||typeof (a.note??"")!=="string"||(a.note?.length||0)>1800)fail();
+      if(a.kind==="neon"&&d.neon?.length&&!has)fail(409);
+      let source;
+      if(a.kind==="neon"){
+        source=d.performed||db.wods?.[k]||(await feed?.read())?.data?.programme?.[k];
+        if(!source?.text)fail(400);
+      }else if(!a.note?.trim())fail();
+      if(a.action==="replace" && !!d.performed !== !!source)fail(409);
+      d.note=a.note?.trim()||"";
+      d.status="Done";d.classLogged=!!source;
+      d.actual=source?.title||source?.type||(source?"CrossFit":"Solo gym");
+      if(source)d.performed={title:d.actual,text:source.text};
+      delete d.train;delete d.setReview;
+    }
+    const {tag}=await store.write(db,record.tag);
+    return {date:k,revision:tag,action:a.action,training:history(k,k),sets:setSnapshot(db,k,now)};
+  }
+  let overview;
+  if(name==="coach_brief"||name==="neon_week"||name==="fitness_dashboard"){
     const sets=setSnapshot(db,k,now), source=(await feed?.read())?.data;
     const classes=Array.from({length:7},(_,i)=>{
       const date=shift(sets.start,i),w=db.wods?.[date]||source?.programme?.[date];
@@ -466,7 +505,8 @@ export async function diaryTool(store,name,a,now=london(),feed){
     const programme={classes,feed_updated:source?.updated};
     if(name==="neon_week")return programme;
     const end=k>now?now:k;
-    return {...profile(record.tag),sets,programme,recent:history(shift(end,-6),end)};
+    if(name==="coach_brief")return {...profile(record.tag),sets,programme,recent:history(shift(end,-6),end)};
+    overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end)};
   }
   const day=db.days[k]||{meals:[]},meals=day.meals;
   let revision=record.tag;
@@ -492,11 +532,14 @@ export async function diaryTool(store,name,a,now=london(),feed){
     }
     db.days[k]=day;
     revision=(await store.write(db,revision)).tag;
-  }else if(name!=="daily_meals")fail();
+  }else if(name!=="daily_meals"&&!overview)fail();
   const active=day.train??(!!day.neon?.length||["Done","Gym","Class"].includes(day.status)||
     (!day.status&&[...db.h,...db.wu].some(w=>w.date===k)));
   const sum=field=>Math.round(meals.reduce((n,m)=>n+m[field],0)*100)/100;
-  return {date:k,revision,meals:meals.map(({title,cal,pro,carbs,fat,ingredients},i)=>({position:i+1,title,cal,pro,carbs,fat,ingredients})),
+  const nutrition={date:k,revision,meals:meals.map(({title,cal,pro,carbs,fat,ingredients},i)=>({position:i+1,title,cal,pro,carbs,fat,ingredients})),
     total:{kcal:sum("cal"),protein_g:sum("pro"),carbs_g:meals.every(m=>Number.isFinite(m.carbs))?sum("carbs"):null,fat_g:meals.every(m=>Number.isFinite(m.fat))?sum("fat"):null},
     target:{kcal:db.targets[active?0:1],protein_g:db.targets[2]}};
+  if(!overview)return nutrition;
+  const {date,total,target}=nutrition;
+  return {...overview,day:{date,total,target,meals:meals.map(({title,cal,pro})=>({title,cal,pro}))},asOf:new Date().toISOString()};
 }
