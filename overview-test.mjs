@@ -235,6 +235,26 @@ v=await check({[sun]:done("6 BMU singles"),[mon]:done("6 unbroken BMUs"),[tue]:d
 assert.deepEqual(v.gymnastics.map(x=>x.best),[1,6,undefined]);
 assert.equal(v.gymnastics[2].attempts,5);
 assert.equal(v.gymnastics[2].successes,undefined);
+v=await check({
+  [sun]:done("3 singles and 2 linked BMUs"),
+  [mon]:done("6 successful BMUs, including 2 linked"),
+  [tue]:done("2 sets of 3 linked BMUs"),
+});
+assert.deepEqual(v.gymnastics.map(x=>x.successes),[5,6,6]);
+assert.deepEqual(v.gymnastics.map(x=>x.best),[2,2,3]);
+v=await check({
+  [sun]:{neon:[["Strength A",[["Front Squat","2 x 5 @ 50kg"]]],["Strength B",[["Front Squat","2 x 5 @ 50kg"]]]]},
+}, {
+  h:[
+    {date:mon,title:"Morning",id:"morning",ex:[["Chest Press",[[30,8],[30,8]]]]},
+    {date:mon,title:"Evening",id:"evening",ex:[["Chest Press",[[30,8],[30,8]]]]},
+  ],
+});
+assert.equal(v.coverage[0].status,"Moderate");
+assert.equal(v.coverage[2].status,"Moderate");
+v=await check({[sun]:done("AMRAP · active time 08:30")});
+assert.match(v.conditioning[1].status,/≈9 min/);
+assert.match(v.conditioning[1].detail,/active time/);
 v=await check({[sun]:neon(["AMRAP DB snatches 22.5 kg","5 + 3"])});
 assert.equal(v.development[1].status,"No record");
 v=await check({[sun]:done("AMRAP RX: DB snatch 22.5 kg"),[mon]:done("HIIT intervals"),[tue]:done("AMRAP DB cleans 20 kg")});

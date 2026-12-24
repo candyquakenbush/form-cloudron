@@ -84,7 +84,7 @@ function mode(text) {
 function duration(text) {
   // Only timed work blocks. Do not use class lengths, splits, transitions or rests.
   const clock = text.match(
-    /(?:amrap|metcon|conditioning|elapsed|duration)\s*[·:–-]?\s*(\d{1,2}):([0-5]\d)\b/i,
+    /(?:amrap|metcon|conditioning|active(?: time)?|elapsed|duration)\s*[·:–-]?\s*(\d{1,2}):([0-5]\d)\b/i,
   );
   if (clock) return +clock[1] + clock[2] / 60;
   const block = text.match(/\b(?:amrap|emom)\s*(\d{1,2})(?![\d:.])/i);
@@ -99,6 +99,11 @@ function duration(text) {
     return null;
   const m = text.match(/\b(\d{1,3})\s*(?:minutes?|mins?\b)/i);
   return m ? +m[1] : null;
+}
+function timing(text, source) {
+  if (/\bactive(?: time)?\b/i.test(text)) return source + " · active time";
+  if (/\belapsed\b/i.test(text)) return source + " · elapsed time";
+  return source;
 }
 function lift(name, score) {
   const m = score.match(
@@ -162,6 +167,44 @@ function linkedRun(text) {
   );
   const value = Number(match?.[1] || match?.[2] || match?.[3]);
   if (value >= 2) return { key: "linked-bmu", value, unit: "linked" };
+}
+function bmuStats(text, context) {
+  const t = normal(text);
+  if (!bmu.test(t) || excluded.test(t)) return {};
+  const attempts = Number(
+    t.match(/\b(\d+) (?:failed )?(?:(?:bar muscle ?ups?|bmus?) )?attempts?/)?.[1],
+  );
+  if (/attempt|fail|miss|assisted|banded|jumping/.test(t))
+    return attempts ? { attempts } : {};
+  const linked = Number(
+    t.match(/\b(?:including|with|and)\s+(\d+)\s+(?:linked|consecutive|unbroken)\b/)?.[1],
+  );
+  const run = linkedRun(t) ||
+    (linked >= 2 ? { key: "linked-bmu", value: linked, unit: "linked" } : undefined);
+  const singles = Number(
+    t.match(/\b(\d+) (?:(?:bar muscle ?ups?|bmus?) )?singles?/)?.[1],
+  );
+  const explicit = Number(
+    t.match(/\b(\d+) successful (?:bar muscle ?ups?|bmus?)\b/)?.[1],
+  );
+  const repeated = t.match(
+    /\b(\d+) sets? of (\d+) (?:linked|consecutive|unbroken) (?:bar muscle ?ups?|bmus?)\b/,
+  );
+  const generic = Number(
+    t.match(/\b(\d+) (?:bar muscle ?ups?|bmus?)\b/)?.[1],
+  );
+  const best = repeated ? +repeated[2] : run?.value || (singles ? 1 : 0);
+  const successes = explicit ||
+    (repeated ? +repeated[1] * +repeated[2] : (singles || 0) + (run?.value || 0)) ||
+    generic;
+  return {
+    ...(attempts ? { attempts } : {}),
+    ...(successes ? { successes } : {}),
+    ...(singles ? { singles } : {}),
+    ...(best ? { best } : {}),
+    ...(context && successes ? { inConditioning: true } : {}),
+    run,
+  };
 }
 // Only attach splits to a single matching, explicitly Rx benchmark.
 function pacing(report, name) {
@@ -321,20 +364,13 @@ function analyseWeek(db, dates, today, index, state) {
       }
       if (legWod.test(t) && context) exposure(2, detail, result, est);
       if (bmu.test(t)) {
-        const run = !est && linkedRun(t);
+        const stats = !est ? bmuStats(t, context) : {};
+        const run = stats.run;
         if (!est) {
           const gym = row.gym ??= {};
-          const attempt = t.match(/\b(\d+) (?:failed )?(?:(?:bar muscle ?ups?|bmus?) )?attempts?/);
-          const single = t.match(/\b(\d+) (?:(?:bar muscle ?ups?|bmus?) )?singles?/);
-          const reps = t.match(/\b(\d+) (?:successful )?(?:bar muscle ?ups?|bmus?)\b/);
-          if (attempt) gym.attempts = Math.max(gym.attempts||0,+attempt[1]);
-          if (!/attempt|fail|miss|assisted|banded|jumping/.test(t)) {
-            const n = run?.value || +(single?.[1] || reps?.[1] || 0);
-            if (n) gym.successes = Math.max(gym.successes||0,n);
-            if (single) gym.singles = Math.max(gym.singles||0,+single[1]);
-            if (run || single) gym.best = Math.max(gym.best||0,run?.value||1);
-            if (context && n) gym.inConditioning=true;
-          }
+          for (const key of ["attempts", "successes", "singles", "best"])
+            if (stats[key]) gym[key] = Math.max(gym[key] || 0, stats[key]);
+          if (stats.inConditioning) gym.inConditioning = true;
         }
         const kind = /attempt|miss|failed/.test(t) ? "Attempts" : run ? run.value + " linked" :
           /single/.test(t) ? "Singles" : /technique|drill|practice/.test(t) ? "Technique" : "";
@@ -403,7 +439,8 @@ function analyseWeek(db, dates, today, index, state) {
         );
       }
       const mt = mode(normal(h.title));
-      if (mt >= 0) addBlock(mt, duration(h.title), "Hevy title", true);
+      if (mt >= 0)
+        addBlock(mt, duration(h.title), timing(h.title, "Hevy title"), true);
       if (!s.work) incomplete.add(day);
     }
     const classType =
@@ -477,8 +514,10 @@ function analyseWeek(db, dates, today, index, state) {
           m = mode(t);
         if (/\brx\s*:|\b(?:goal|aim|intended|aiming for)\b/.test(t)) continue;
         if (report.includes(line) && notes.trim() && dumbbell(normal(notes)) && dumbbell(t)) continue;
-        if (m >= 0)
-          addBlock(m, duration(line), report.includes(line) ? "WurQ" : "Diary");
+        if (m >= 0) {
+          const source = report.includes(line) ? "WurQ" : "Diary";
+          addBlock(m, duration(line), timing(line, source));
+        }
         if (m === 2 || hard.test(t)) s.effort = true;
         if (/splits?|transitions?|mandatory rest|pacing/.test(t) && report.includes(line))
           row.metrics=short(line);
@@ -563,10 +602,16 @@ function analyseWeek(db, dates, today, index, state) {
     row.modes = [...byMode].filter(([,b])=>!b.estimate).map(([m])=>m);
     trained.push(day);
     longest = Math.max(longest, ++streak);
-    // Same-day notes and wearable data may describe the same work. Take the
-    // strongest evidence per region rather than adding overlapping reports.
+    // Sum independently identified sessions from one source, then take the
+    // strongest source total so diary/WurQ supplements cannot duplicate imports.
+    const sourceTotals = new Map();
+    for (const s of sessions) {
+      const source = sourceTotals.get(s.type) || empty();
+      s.volume.forEach((value, j) => (source[j] += value));
+      sourceTotals.set(s.type, source);
+    }
     for (let j = 0; j < muscles.length; j++) {
-      totals[j] += Math.max(...sessions.map((s) => s.volume[j]));
+      totals[j] += Math.max(...[...sourceTotals.values()].map((x) => x[j]));
       for (const s of sessions)
         for (const label of s.labels[j]) evidence[j].add(day + " · " + label);
     }
