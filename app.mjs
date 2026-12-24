@@ -365,11 +365,21 @@ function setSnapshot(db,day,now,index){
             labels.push(label);
           });
         }
+        for(const x of d.sessions||[]){
+          if(x.attendance!=="confirmed"&&!x.import_ref||x.attendance==="absent"||x.confidence==="likely"||x.confidence==="unknown")continue;
+          for(const m of x.movements||[]){
+            if(!m.name||!m.sets||m.reps===0||m.successful_reps===0||m.confidence&&m.confidence!=="confirmed")continue;
+            const i=muscleFor(m.name);
+            if(i<0)continue;
+            if(x.import_ref)add(x.import_ref.startsWith("hevy:")?0:1,m.name,m.sets);
+            else {extra[i]+=m.sets;labels.push(m.name);}
+          }
+        }
         // An attended programme is never proof of completed sets.
         imported.forEach((n,i)=>sums[i][1]=Math.max(sums[i][1],n));
         const paired =
           !!result &&
-          (d.neon?.length>0 || d.classLogged === true ||
+          (d.sessions?.some(x=>x.import_ref==="wurq") || d.neon?.length>0 || d.classLogged === true ||
             !!d.note?.trim() ||
             seen.size > 0 ||
             (logged &&
@@ -393,7 +403,7 @@ function setSnapshot(db,day,now,index){
             : n,
         );
         const overlap = sums.some((row) => row.filter(Boolean).length > 1);
-        const signature = JSON.stringify([logged, !!result, sums, paired, ...(separate.length?[extra]:[])]);
+        const signature = JSON.stringify([logged, !!result, sums, paired, ...(separate.length||d.sessions?.length?[extra]:[])]);
         const review =
           (logged || !!result || overlap) && d.setReview !== signature;
         return { k, counts, kipping, review };
@@ -427,6 +437,82 @@ function setSnapshot(db,day,now,index){
 
   return weeklySets(day);
 }
+const workoutSchema = (() => {
+  const str = (maxLength=120)=>({type:"string",minLength:1,maxLength});
+  const choice = (...values)=>({type:"string",enum:values});
+  const num = (maximum,minimum=0,type="integer")=>({type,minimum,maximum});
+  const count=num(10000), kg=num(1000,0,"number"), seconds=num(86400,0,"number");
+  const list = items=>({type:"array",items,minItems:1,maxItems:60});
+  const obj = (properties,required=[])=>({type:"object",properties,required,additionalProperties:false});
+  const confidence=choice("confirmed","likely","unknown");
+  const move=obj({
+    name:{...str(),description:"Performed movement only. Use prescribed_name for a substitution or planned movement."},
+    prescribed_name:str(),prescribed_kg:kg,actual_kg:list(kg),
+    sets:num(99,1),reps:count,successful_reps:count,failed_attempts:count,
+    linked_reps:count,largest_unbroken:count,practice:{type:"boolean"},
+    conditioning:{type:"boolean"},confidence,notes:str(500)
+  });
+  return obj({
+    type:str(),neon_date:{type:"string",pattern:"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"},
+    import_ref:{...str(300),description:"Exact import_refs entry from training_history. One overlay per source."},
+    attendance:choice("confirmed","unknown","absent"),standard:choice("rx","scaled","modified","unknown"),
+    benchmark:str(),conditioning:choice("aerobic","mixed","high_intensity"),
+    rounds:count,additional_reps:count,elapsed_seconds:seconds,active_seconds:seconds,
+    rest_seconds:list(seconds),effort:str(),rpe:num(10,0,"number"),movements:list(move),
+    notes:str(1800),source:str(),confidence
+  });
+})();
+function validWorkout(value,rule=workoutSchema) {
+  if(rule.enum)return rule.enum.includes(value);
+  switch(rule.type){
+    case "object": return !!value && typeof value==="object" && !Array.isArray(value) &&
+      Object.keys(value).length>0 && Object.entries(value).every(([key,v])=>
+        Object.hasOwn(rule.properties,key) && validWorkout(v,rule.properties[key]));
+    case "array": return Array.isArray(value)&&value.length>=1&&value.length<=rule.maxItems&&value.every(x=>validWorkout(x,rule.items));
+    case "string": return typeof value==="string" && !!value.trim() &&
+      (!rule.pattern||new RegExp(rule.pattern).test(value)) && (!rule.maxLength||value.length<=rule.maxLength);
+    case "boolean": return typeof value==="boolean";
+    default: return (rule.type==="integer"?Number.isInteger(value):Number.isFinite(value)) &&
+      value>=rule.minimum&&value<=rule.maximum;
+  }
+}
+function importRefs(d,workouts,report) {
+  const refs=[...workouts.map(w=>"hevy:"+(w.id||w.title)),...(d.neon||[]).map(([title])=>"neon:"+title)];
+  if(report)refs.push("wurq");
+  if(d.note||d.performed||d.classLogged)refs.push("diary");
+  return refs.filter(r=>refs.indexOf(r)===refs.lastIndexOf(r));
+}
+function changeSession(db,d,k,a,refs,fail){
+  const sessions=d.sessions??=[],i=sessions.findIndex(x=>x.id===a.session_id);
+  if(a.action==="add" ? a.session_id!=null : i<0)fail(409);
+  const old=sessions[i];
+  if(a.action==="bin"){
+    if(a.session||a.note!=null)fail();
+    (db.bin??=[]).unshift({kind:"Session",k,value:old,i,label:old.note||old.type||"Workout"});
+    sessions.splice(i,1);
+  }else{
+    const x=a.session;
+    if(!validWorkout(x)||JSON.stringify(x).length>16000||a.note!=null&&(typeof a.note!=="string"||a.note.length>1800))fail();
+    if(x.active_seconds>x.elapsed_seconds || x.neon_date && (!Number.isFinite(Date.parse(x.neon_date))||
+      new Date(x.neon_date).toISOString().slice(0,10)!==x.neon_date))fail();
+    for(const m of x.movements||[]){
+      if(!m.name&&!m.prescribed_name || m.linked_reps>m.successful_reps || m.largest_unbroken>m.successful_reps ||
+         m.linked_reps>m.largest_unbroken)fail();
+    }
+    const ref=x.import_ref;
+    if(ref && (!refs.includes(ref)||sessions.some(s=>s!==old&&s.import_ref===ref)))fail(409);
+    if(old&&old.import_ref!==ref)fail(409);
+    if(!old&&!ref&&(sessions.length||refs.length||d.neon?.length)&&a.distinct_session!==true)fail(409);
+    if(!old&&sessions.length>=20)fail();
+    const entry={...x,id:old?.id||crypto.randomUUID(),note:a.note??old?.note};
+    if(old?.original_note||old?.note&&old.note!==entry.note)entry.original_note=old.original_note||old.note;
+    if(old)sessions[i]=entry;
+    else sessions.push(entry);
+  }
+  delete d.setReview;
+  return old?.id||sessions.at(-1).id;
+}
+
 export async function diaryTool(store,name,a,now=london(),feed){
   const fail=(status=400)=>{throw Object.assign(Error("Diary request refused"),{status})};
   const k=a?.date??now;
@@ -495,10 +581,11 @@ export async function diaryTool(store,name,a,now=london(),feed){
         seen.add(id);hevy.push(compact ? h.title : {title:h.title,exercises:h.ex.map(([name,sets])=>({name,kg_reps:sets}))});
       }
       const wurq=reports.get(date)?.text;
-      if(!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
+      const sessions=d.sessions?.length?d.sessions:undefined;
+      if(!sessions&&!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
       if (compact) return [{date,hevy,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
-        workout:d.actual,note:d.note,hasWurQ:!!wurq}];
-      return [{date,hevy,neon_results:d.neon||[],class_logged:!!d.classLogged,
+        sessions:sessions?.map(({id,type,standard,benchmark,note})=>({id,type,standard,benchmark,note})),workout:d.actual,note:d.note,hasWurQ:!!wurq}];
+      return [{date,hevy,sessions,import_refs:importRefs(d,byDay.get(date)||[],wurq),neon_results:d.neon||[],class_logged:!!d.classLogged,
         completed_programme:d.performed?.text,training_note:d.note,workout:d.actual,wurq_report:wurq}];
     });
   };
@@ -522,6 +609,13 @@ export async function diaryTool(store,name,a,now=london(),feed){
     if(!a.date||k>now||!["add","replace","bin"].includes(a.action))fail();
     if(record.tag!==a.revision)fail(409);
     const d=db.days[k]??={meals:[]};
+    if(a.session!=null||a.session_id!=null){
+      const ix=training();
+      const session_id=changeSession(db,d,k,a,importRefs(d,ix.hevy.get(k)||[],ix.wurq.has(k)),fail);
+      const {tag}=await store.write(db,record.tag);
+      return {date:k,revision:tag,action:a.action,session_id,training:history(k,k),sets:setSnapshot(db,k,now,ix)};
+    }
+    if(d.sessions?.some(s=>s.import_ref==="diary")||d.sessions?.length&&a.action==="add")fail(409);
     const keys=["note","actual","classLogged","performed","status","setReview","setTotals","train"];
     const has=!!(d.classLogged||d.performed||d.note);
     if(a.action==="add"?has:!has)fail(409);
@@ -613,7 +707,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
     db.days[k]=day;
     revision=(await store.write(db,revision)).tag;
   }else if(name!=="daily_meals"&&!overview)fail();
-  const active=day.train??(!!day.neon?.length||["Done","Gym","Class"].includes(day.status)||
+  const active=day.train??(day.sessions?.some(s=>s.attendance==="confirmed")||!!day.neon?.length||["Done","Gym","Class"].includes(day.status)||
     (!day.status&&(index ? index.hevy.has(k)||index.wurq.has(k) : db.h?.some(w=>w.date===k)||db.wu?.some(w=>w.date===k))));
   const sum=field=>Math.round(meals.reduce((n,m)=>n+m[field],0)*100)/100;
   const nutrition={date:k,revision,meals:overview ? undefined : meals.map(({title,cal,pro,carbs,fat,ingredients},i)=>({position:i+1,title,cal,pro,carbs,fat,ingredients})),

@@ -281,7 +281,38 @@ function compare(now, prev) {
 
 // Resolve corrections at read time so a later sync or undo preserves the import.
 // Only one exact movement match can be corrected. Ambiguous imports stay intact.
-export function reviewedDay(day, workouts) {
+export function projectSessions(day,workouts) {
+  if(!day.sessions?.length)return {day,workouts};
+  let neon=day.neon||[], check=false;
+  const sessions=[];
+  for(const x of day.sessions){
+    const ref=x.import_ref;
+    const remove=parts=>parts.filter(([label])=>!(x.movements||[]).some(m=>
+      (m.prescribed_name||m.name).toLowerCase()===label.toLowerCase() &&
+      (m.sets!=null||m.prescribed_name||m.successful_reps!=null||m.actual_kg)));
+    if(ref?.startsWith("hevy:")){
+      const match=workouts.filter(w=>"hevy:"+(w.id||w.title)===ref);
+      if(match.length!==1){check=true;continue}
+      const w=match[0];
+      workouts=workouts.map(h=>h===w?{...h,ex:remove(h.ex)}:h);
+    }else if(ref?.startsWith("neon:")){
+      const match=neon.filter(([t])=>"neon:"+t===ref);
+      if(match.length!==1){check=true;continue}
+      neon=neon.map(pair=>pair===match[0]?[pair[0],remove(pair[1])]:pair);
+    }else if(ref==="diary"){
+      day={...day,note:"",performed:undefined,actual:""};
+    }
+    sessions.push(x);
+  }
+  return {day:{...day,sessions,neon},workouts,check};
+}
+function reviewedDay(day, workouts) {
+  const legacy=reviewLegacy(day,workouts);
+  const result=projectSessions(legacy.day,legacy.workouts);
+  if(legacy.check)result.check=true;
+  return result;
+}
+function reviewLegacy(day, workouts) {
   // Ignore exact import replays in projections only. Preserve all raw records.
   if (day.neon?.length>1) {
     const unique=new Map(day.neon.map(session=>[JSON.stringify(session),session]));

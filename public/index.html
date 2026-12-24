@@ -2303,7 +2303,7 @@
       const D = (k = day) => (db.days[k] ??= { meals: [] }),
         W = (k = day) => db.wods[k] || programme[k],
         status = (k) =>
-          (D(k).neon?.length?"Done":D(k).status) ||
+          (D(k).sessions?.some(x=>x.attendance==="confirmed")||D(k).neon?.length?"Done":D(k).status) ||
           (db.h.some((w) => w.date === k) || db.wu.some((w) => w.date === k)
             ? "Done"
             : ""),
@@ -2521,6 +2521,7 @@
       const trainingKeys=["note","actual","classLogged","performed","status","setReview","setTotals","train"];
       function entries(k){
         const d=db.days[k]||{}, result=(d.meals||[]).map((value,i)=>({kind:"Meal",k,value,i,label:mealLabel(value)}));
+        for(const [i,value] of (d.sessions||[]).entries())result.push({kind:"Session",i,k,value,label:value.note||value.type||"Workout"});
         if(db.weights[k]!=null)result.push({kind:"Weight",k,value:db.weights[k],label:db.weights[k]+" kg"});
         if(d.note||d.performed||d.classLogged){
           const value=Object.fromEntries(trainingKeys.filter(key=>key in d).map(key=>[key,d[key]]));
@@ -2537,6 +2538,7 @@
         (db.bin??=[]).unshift(structuredClone(entry));
         if(kind==="Meal")d.meals.splice(i,1);
         if(kind==="Weight"){delete db.weights[k];(db.boardKg??={})[k]=null}
+        if(kind==="Session")d.sessions.splice(i,1);
         if(kind==="Training")for(const key of trainingKeys)delete d[key];
         if(kind==="WurQ"){
           db.wu=db.wu.filter(w=>w.date!==k);
@@ -2551,10 +2553,11 @@
         const {kind,k,value,i}=entry, d=D(k);
         const index=(db.bin||[]).findIndex(x=>JSON.stringify(x)===JSON.stringify(entry));
         if(index<0)return;
-        if(kind!=="Meal"&&entries(k).some(x=>x.kind===kind))return say("There is already an entry for this date. Nothing overwritten.");
+        if(kind!=="Meal"&&entries(k).some(x=>x.kind===kind&&(kind!=="Session"||x.value.id===value.id||value.import_ref&&value.import_ref===x.value.import_ref)))return say("There is already an entry for this date. Nothing overwritten.");
         const old=structuredClone(db);
         if(kind==="Meal")d.meals.splice(Math.min(i,d.meals.length),0,value);
         if(kind==="Weight")db.weights[k]=value;
+        if(kind==="Session")(d.sessions??=[]).splice(i,0,value);
         if(kind==="Training")Object.assign(d,value);
         if(kind==="WurQ")attachWurq(k,value.text);
         db.bin.splice(index,1);
@@ -3728,7 +3731,38 @@
       }
 // Resolve corrections at read time so a later sync or undo preserves the import.
 // Only one exact movement match can be corrected. Ambiguous imports stay intact.
+function projectSessions(day,workouts) {
+  if(!day.sessions?.length)return {day,workouts};
+  let neon=day.neon||[], check=false;
+  const sessions=[];
+  for(const x of day.sessions){
+    const ref=x.import_ref;
+    const remove=parts=>parts.filter(([label])=>!(x.movements||[]).some(m=>
+      (m.prescribed_name||m.name).toLowerCase()===label.toLowerCase() &&
+      (m.sets!=null||m.prescribed_name||m.successful_reps!=null||m.actual_kg)));
+    if(ref?.startsWith("hevy:")){
+      const match=workouts.filter(w=>"hevy:"+(w.id||w.title)===ref);
+      if(match.length!==1){check=true;continue}
+      const w=match[0];
+      workouts=workouts.map(h=>h===w?{...h,ex:remove(h.ex)}:h);
+    }else if(ref?.startsWith("neon:")){
+      const match=neon.filter(([t])=>"neon:"+t===ref);
+      if(match.length!==1){check=true;continue}
+      neon=neon.map(pair=>pair===match[0]?[pair[0],remove(pair[1])]:pair);
+    }else if(ref==="diary"){
+      day={...day,note:"",performed:undefined,actual:""};
+    }
+    sessions.push(x);
+  }
+  return {day:{...day,sessions,neon},workouts,check};
+}
 function reviewedDay(day, workouts) {
+  const legacy=reviewLegacy(day,workouts);
+  const result=projectSessions(legacy.day,legacy.workouts);
+  if(legacy.check)result.check=true;
+  return result;
+}
+function reviewLegacy(day, workouts) {
   // Ignore exact import replays in projections only. Preserve all raw records.
   if (day.neon?.length>1) {
     const unique=new Map(day.neon.map(session=>[JSON.stringify(session),session]));
@@ -3794,11 +3828,21 @@ function reviewedDay(day, workouts) {
             lines.push({source:"Separate session", label,n,i});
           });
         }
+        for(const x of d.sessions||[]){
+          if(x.attendance!=="confirmed"&&!x.import_ref||x.attendance==="absent"||x.confidence==="likely"||x.confidence==="unknown")continue;
+          for(const m of x.movements||[]){
+            if(!m.name||!m.sets||m.reps===0||m.successful_reps===0||m.confidence&&m.confidence!=="confirmed")continue;
+            const i=muscleFor(m.name);
+            if(i<0)continue;
+            if(x.import_ref)add(x.import_ref.startsWith("hevy:")?0:1,m.name,m.sets);
+            else {extra[i]+=m.sets;lines.push({source:"Workout",label:m.name,n:m.sets,i});}
+          }
+        }
         // An attended programme is never proof of completed sets.
         imported.forEach((n,i)=>sums[i][1]=Math.max(sums[i][1],n));
         const paired =
           !!result &&
-          (d.neon?.length>0 || d.classLogged === true ||
+          (d.sessions?.some(x=>x.import_ref==="wurq") || d.neon?.length>0 || d.classLogged === true ||
             !!d.note?.trim() ||
             seen.size > 0 ||
             (logged &&
@@ -3822,7 +3866,7 @@ function reviewedDay(day, workouts) {
             : n,
         );
         const overlap = sums.some((row) => row.filter(Boolean).length > 1);
-        const signature = JSON.stringify([logged, !!result, sums, paired, ...(separate.length?[extra]:[])]);
+        const signature = JSON.stringify([logged, !!result, sums, paired, ...(separate.length||d.sessions?.length?[extra]:[])]);
         const review =
           (logged || !!result || overlap) && d.setReview !== signature;
         return {
