@@ -521,8 +521,9 @@ export async function diaryTool(store,name,a,now=london(),feed){
       (db.bin??=[]).unshift({kind:"Training",k,value,label:[d.actual,d.note].filter(Boolean).join(" · ")||"Training"});
       for(const key of keys)delete d[key];
     }else{
-      if(!["neon","solo"].includes(a.kind)||typeof (a.note??"")!=="string"||(a.note?.length||0)>1800)fail();
+      if(!["neon","solo","supplement"].includes(a.kind)||typeof (a.note??"")!=="string"||(a.note?.length||0)>1800)fail();
       if(a.kind==="neon"&&d.neon?.length&&!has)fail(409);
+      if(a.kind==="supplement" && !(d.neon?.length || training().hevy.has(k) || training().wurq.has(k)))fail(409);
       let source;
       if(a.kind==="neon"){
         source=d.performed||db.wods?.[k]||(await feed?.read())?.data?.programme?.[k];
@@ -531,7 +532,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
       if(a.action==="replace" && !!d.performed !== !!source)fail(409);
       d.note=a.note?.trim()||"";
       d.status="Done";d.classLogged=!!source;
-      d.actual=source?.title||source?.type||(source?"CrossFit":"Solo gym");
+      d.actual=source?.title||source?.type||(source?"CrossFit":a.kind==="supplement"?"Supplement":"Solo gym");
       if(source)d.performed={title:d.actual,text:source.text};
       delete d.train;delete d.setReview;
     }
@@ -554,10 +555,25 @@ export async function diaryTool(store,name,a,now=london(),feed){
     if(name==="neon_week")return programme;
     const sets=setSnapshot(db,k,now,training());
     const end=k>now?now:k;
-    if(name==="coach_brief")return {...profile(record.tag),sets,programme,recent:history(shift(end,-6),end)};
+
     const trainingWeek = weeklyOverview(db,dates,now,sets,training(),end,shift,d=>setSnapshot(db,d,now,training()));
-    overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end),
-      trainingWeek:compact ? {summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
+    if(name==="coach_brief"){
+      const latest=history(shift(end,-6),end);
+      const periods=[0,7].map(offset=>{
+        const dates=Array.from({length:7},(_,i)=>shift(end,-offset-i));
+        const logged=dates.filter(d=>db.days[d]?.meals?.length);
+        const means=field=>logged.length?Math.round(logged.reduce((sum,d)=>
+          sum+db.days[d].meals.reduce((n,m)=>n+m[field],0),0)/logged.length):null;
+        const weights=dates.map(d=>db.weights?.[d]).filter(x=>Number.isFinite(x)&&x>0);
+        return {end:dates[0],mealDays:logged.length,loggedKcalPerDay:means("cal"),loggedProteinPerDay:means("pro"),
+          weighIns:weights.length,meanKg:weights.length?Math.round(weights.reduce((a,b)=>a+b,0)*100/weights.length)/100:null};
+      });
+      overview={...profile(record.tag),sets,programme,recent:latest,periods,trainingWeek,
+        freshness:{lastTrainingInWeek:latest[0]?.date,feed:source?.updated??null,
+          lastWeight:Object.keys(db.weights||{}).filter(d=>d<=end && db.weights[d]>0).sort().at(-1)},
+        evidence:"Programme is planned only. Never infer Rx. Check actual results and corrections. Missing days are unknown. Meal logs may be partial."};
+    } else overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end),
+      trainingWeek:compact ? {rolling:trainingWeek.rolling,sessions:trainingWeek.sessions,summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
         development:trainingWeek.development,conditioning:trainingWeek.conditioning,
         coverage:trainingWeek.coverage.map(({name,status})=>({name,status}))} : trainingWeek};
   }
@@ -595,5 +611,6 @@ export async function diaryTool(store,name,a,now=london(),feed){
     target:{kcal:db.targets[active?0:1],protein_g:db.targets[2]}};
   if(!overview)return nutrition;
   const {date,total,target}=nutrition;
+  if(name==="coach_brief")return {...overview,day:{date,total,target,mealCount:meals.length},asOf:new Date().toISOString()};
   return {...overview,day:{date,total,target,meals:meals.map(({title,cal,pro})=>({title,cal,pro}))},asOf:new Date().toISOString()};
 }

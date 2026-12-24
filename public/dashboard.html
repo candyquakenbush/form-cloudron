@@ -302,7 +302,20 @@
     .weekView details summary {
       font-size: 14px;
     }
-  </style>
+
+.weekView{overflow-wrap:anywhere}
+.weekView .fold>summary{min-height:46px;font-weight:600}
+.weekView details>summary{min-height:44px}
+.weekView .fold>summary strong{max-width:44%}
+.weekView details[open]>summary strong:after{content:" −"}
+.weekView details:not([open])>summary strong:after{content:" ＋"}
+.weekView .fold[open]{padding-bottom:10px}
+.weekView .insight{font-size:14px;line-height:1.45;margin:5px 0 10px}
+.weekView .fold>details{margin-left:8px}
+.weekView .fold>details>summary{font-weight:400}
+.weekView .fold>summary>span{color:#493852}
+.weekView .fold>summary>strong{color:#4b3969;background:#ece5f4;padding:4px 7px;border-radius:8px}
+</style>
   <body class="full">
     <main>
       <header>
@@ -362,85 +375,67 @@
         add(el, "p", body);
         el.open = open;
       }
-      function showWeek(panel, w) {
-        if (!w) return;
-        const box = add(panel, "section", "", "weekView");
-        add(box, "h2", "Weekly Training Overview");
-        const l = w.load;
-        const line = (el, a, b) => {
-          const row = add(el, "div", "", "split");
-          add(row, "span", a);
-          add(row, "strong", b);
-          return row;
-        };
-        const count = (xs) =>
-          xs.length + " " + (xs.length === 1 ? "day" : "days");
-        const head = add(box, "div", "", "weekBrief");
-        add(head, "p", w.summary.join(" "));
-        if (w.priorities.length) {
-          add(head, "strong", "Next week");
-          for (const p of w.priorities) add(head, "p", p);
-        }
-        function group(title, rows) {
-          add(box, "h3", title);
-          for (const r of rows) {
-            if (!r.detail) {
-              line(box, r.name, r.status);
-              continue;
-            }
-            const d = add(box, "details"),
-              s = add(d, "summary");
-            add(s, "span", r.name);
-            add(s, "strong", r.status);
-            add(d, "p", r.detail);
-          }
-        }
-        group("CrossFit Rx progress", w.development);
-        add(
-          box,
-          "small",
-          "Tap a recorded area for results. Class format shows possible exposure only.",
-        );
-        group("Muscle coverage · estimated", w.coverage);
-        group("Conditioning", w.conditioning);
-        add(
-          box,
-          "small",
-          "Days per format. ≈ marks approximate block time, including rests. * Some times unknown.",
-        );
-        add(box, "h3", "Training load & recovery");
-        const days = (name, xs) =>
-          line(
-            box,
-            name,
-            xs.length ? count(xs) + " · " + xs.join(", ") : "0 days",
-          );
-        days("Trained", l.trained);
-        days("Marked rest", l.rest);
-        if (l.unknown.length) days("Unconfirmed", l.unknown);
-        line(
-          box,
-          "Longest run",
-          l.longest + " " + (l.longest === 1 ? "day" : "days"),
-        );
-        if (l.demanding.length)
-          detail(
-            box,
-            "Likely demanding · " + l.demanding.length,
-            l.demanding.join("\n"),
-          );
-        else add(box, "small", "No clearly demanding sessions identified.");
-        if (l.incomplete.length)
-          add(box, "p", "Partial details · " + l.incomplete.join(", "), "fine");
-        for (const c of l.clashes)
-          if (!w.summary.includes(c)) add(box, "p", c, "fine");
-        detail(
-          box,
-          "How to read this week",
-          "Only completed logs count. Blank days are unknown. WurQ supports the same day’s log. A logged class format can suggest movements or time, never Rx loads.\n\nCoverage is separate from hypertrophy sets. Light, moderate and hard describe estimated weekly exposure, not soreness. Three and six working sets are guides. Brief mentions and class movements carry less weight.\n\nDemand flags reflect reported hard effort, high lifting volume or substantial loaded sets. Overlap is a prompt to check recovery.\n\nComparisons use earlier weeks, matching exercises and rep schemes, equal dumbbell weights and set counts, or the same named Rx benchmark. Generic WOD scores are never compared.",
-        );
-      }
-      function show() {
+      function showWeek(panel,w){
+  if(!w)return;
+  const box=add(panel,"section","","weekView"), l=w.load, r=w.rolling;
+  add(box,"h2","Weekly Training Overview");
+  const head=add(box,"div","","weekBrief");
+  add(head,"p",w.summary.join(" "));
+  if(w.priorities.length) add(head,"p",w.priorities.join(" "));
+  const plural=(n,label)=>n+" "+label+(n===1?"":"s");
+  function row(parent,name,value,body){
+    const el=add(parent,body?"details":"div","",body?"":"split");
+    const line=body?add(el,"summary"):el;
+    add(line,"span",name);
+    add(line,"strong",value);
+    if(body)add(el,"p",body);
+    return el;
+  }
+  function section(title,hint){
+    const block=add(box,"details","","fold");
+    const line=add(block,"summary");
+    add(line,"span",title);
+    add(line,"strong",hint);
+    return block;
+  }
+  function group(title,hint,items,note){
+    const block=section(title,hint);
+    for(const item of items)row(block,item.name,item.status,item.detail);
+    add(block,"small",note);
+  }
+  const active=xs=>xs.filter(x=>x.status!=="No record");
+  const hard=w.coverage.filter(x=>x.status==="Hard");
+  group("Muscle coverage",hard.length?hard.length+" hard":active(w.coverage).length+" groups",w.coverage,
+    "Estimated demand, separate from effective sets. ≈ marks possible class movements.");
+  const modes=active(w.conditioning);
+  group("Conditioning",modes.length?modes.map(x=>x.name.split(" ")[0]).join(", "):"No record",w.conditioning,
+    "Block times may include rest. Class estimates are excluded from recorded minutes. Formats can overlap.");
+  group("CrossFit development",plural(active(w.development).filter(x=>x.status!=="Class format").length,"area"),w.development,
+    "Class format indicates possible exposure only. Attendance and scores do not establish Rx.");
+  const load=section("Training load & recovery",plural(l.trained.length,"day"));
+  for(const [key,xs] of [["Trained",l.trained],["Rest",l.rest],["Unrecorded",l.unknown]])row(load,key,xs.join(", ")||"None");
+  row(load,"Longest run",plural(l.longest,"day"));
+  row(load,"Demanding",plural(l.demanding.length,"session"),l.demanding.join("\n"));
+  for(const [day,types,scaling] of w.sessions||[])row(load,date(day),[...types,scaling].filter(Boolean).join(" · "));
+  if(l.incomplete.length)add(load,"small","Partial details · "+l.incomplete.join(", "));
+  for(const c of l.clashes)add(load,"p",c);
+  if(!r)return;
+  add(box,"h3","Last four weeks");
+  add(box,"p",r.highlights.join(" "),"insight");
+  const past=section("Training history",plural(r.trainingDays,"day"));
+  add(past,"small",date(r.start)+" – "+date(r.end)+" · "+r.unknown+" unrecorded days. Counts are recorded days unless labelled.");
+  row(past,"Mixed conditioning",plural(r.mixedDays,"day"));
+  row(past,"Heavy DB conditioning",r.lastHeavy?date(r.lastHeavy):"No recent record");
+  for(const a of r.areas)row(past,a.name,a.days+" days",[
+    "Previous 28 days · "+a.previousDays+" recorded",
+    a.last?date(a.last)+" · "+a.evidence:"No confirmed exposure in the review period.",
+    a.comparison||"Insufficient comparable results."
+  ].join("\n"));
+  add(past,"h3","Last four completed weeks");
+  for(const [i,t] of r.targets.entries())row(past,t.name,t.reached+" of 4 confirmed",
+    r.weeks.map(x=>date(x.start)+" · "+x.done[i]+" / "+t.min+(x.unknown?" · gaps in diary":"")).join("\n"));
+}
+function show() {
         const { day, week, recent, classes } = data,
           food = $("summary"),
           nav = $("nav"),

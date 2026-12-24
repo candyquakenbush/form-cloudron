@@ -323,7 +323,7 @@ import { diaryTool } from "./app.mjs";
  assert.equal(nodes.nav.children.length,3);
  const panel=JSON.stringify(nodes.panel);
  assert(panel.includes('Weekly sets') && panel.indexOf('Weekly Training Overview')>panel.indexOf('Weekly sets'));
- for (const title of ['Muscle coverage','CrossFit Rx progress','Conditioning','Training load & recovery','Next week'])assert(panel.includes(title));
+ for (const title of ['Muscle coverage','CrossFit development','Conditioning','Training load & recovery','Last four weeks'])assert(panel.includes(title));
  nodes.nav.children[1].onclick();assert.match(JSON.stringify(nodes.panel),/Completed training/);
  nodes.nav.children[2].onclick();assert.match(JSON.stringify(nodes.panel),/Neon programming/);
  assert.equal(requests.length,1);

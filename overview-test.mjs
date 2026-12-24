@@ -203,3 +203,22 @@ v=await check({[sat]:done("6 BMU singles")},{},sat,sat);
 assert.equal(v.rolling.weeks[0].start,sun);
 assert.equal(v.rolling.areas[3].days,1);
 assert.equal(v.rolling.areas[3].comparison,null);
+{
+ const source={days:{[sun]:{...neon(["Fran","8:20 Rx"]),meals:[{cal:300,pro:15}]}},h:[],wu:[],weights:{[sun]:70},targets:[2200,2000,120],notes:["synthetic"]};
+ let reads=0;
+ const store={read:async()=>({data:structuredClone(source),tag:String(++reads)}),write:async db=>{Object.assign(source,db);return {tag:"saved"}}};
+ const call=(name,args={})=>diaryTool(store,name,{date:sun,...args},thu);
+ const brief=await call("coach_brief");
+ assert.equal(reads,1);
+ assert.equal(brief.day.total.kcal,300);
+ assert.equal(brief.periods[0].meanKg,70);
+ assert.equal(brief.periods[1].meanKg,null);
+ assert.deepEqual(brief.trainingWeek,(await call("fitness_dashboard")).trainingWeek);
+ const imported=structuredClone(source.days[sun].neon);
+ await call("change_workout",{action:"add",kind:"supplement",revision:"3",note:"Scaled. AMRAP DB thrusters 15 kg"});
+ const next=await call("coach_brief");
+ assert.equal(next.trainingWeek.development[1].status,"Lighter conditioning");
+ assert.deepEqual(source.days[sun].neon,imported);
+ assert.deepEqual(brief.notes,next.notes);
+ assert.deepEqual(brief.day,next.day);
+}
