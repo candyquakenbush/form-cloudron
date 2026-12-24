@@ -50,3 +50,4 @@ extension/*
 !test-worker.jsonc
 !.node-version
 !.nvmrc
+!public/dashboard.html

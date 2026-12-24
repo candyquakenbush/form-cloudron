@@ -5249,6 +5249,7 @@
         navigator.serviceWorker
           .register("/sw.js")
           .catch(() => warn("Offline installation unavailable."));
+      if(location.pathname==="/manage/"){const link=document.createElement("a");link.href="/";link.textContent="Diary";document.querySelector(".brand").replaceChildren(link)}
       startCloud().then(() => {
         if (!session) passwordPanel(true);
       });

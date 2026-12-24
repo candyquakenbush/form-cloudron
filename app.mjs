@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { timingSafeEqual, createHash, createHmac } from "node:crypto";
+import { fetchHevy } from "./hevy.mjs";
 import { handler, calculateMeal } from "./api.mjs";
 
 export function createApp(env, store, feed, remote = fetch) {
@@ -57,9 +58,14 @@ export function createApp(env, store, feed, remote = fetch) {
             !equal(hash(key).toString("hex"),await env.pluginStore.get("chat-link")||""))
           return send(401,{});
         const {name,args}=await json(24000);
-        const scope=await env.pluginStore.get("coach-link");
-        if(!["weekly_sets","daily_meals","change_meal"].includes(name) &&
-          (!scope || !equal(hash(key).toString("hex"),scope))) return send(403,{});
+        if (["weekly_sets", "daily_meals", "change_meal"].includes(name))
+          return send(200, await diaryTool(store,name,args,london(),feed));
+        const scope = await env.pluginStore.get("coach-link");
+        if (!scope || !equal(hash(key).toString("hex"), scope)) {
+          if (name !== "fitness_dashboard") return send(403,{});
+          // Basic links can see only the two projections already authorised.
+          return send(200, await diaryTool(store, "basic_dashboard", args, london()));
+        }
         if(name==="change_workout" && await env.pluginStore.get("workout-link")!==scope)return send(403,{});
         return send(200,await diaryTool(store,name,args,london(),feed));
       }
@@ -149,6 +155,26 @@ export function createApp(env, store, feed, remote = fetch) {
         expiry = Number(token.split(".")[0]);
       if (!expiry || expiry <= Date.now() || !equal(token, sign(expiry)))
         return send(401, { error: "Connect to Tits again." });
+      if (path === "/dashboard" && req.method === "GET") {
+        const view = await diaryTool(store, "fitness_dashboard", { date: req.date ?? undefined }, london(), feed);
+        return send(200, { ...view, hevyEnabled: !!env.HEVY_API_KEY });
+      }
+      if (path === "/sync-hevy" && req.method === "POST" && env.HEVY_API_KEY) {
+        const latest = await fetchHevy(env.HEVY_API_KEY, remote);
+        // Read after the provider responds. Never replay stale diary data.
+        const rec = await store.read();
+        if (!rec) return send(409, {});
+        const old = rec.data.h || [];
+        const merged = latest.concat(old.filter(x => !latest.some(y =>
+          x.id && y.id ? x.id === y.id : x.date === y.date && x.title === y.title
+        )));
+        const changed = JSON.stringify(merged) !== JSON.stringify(old);
+        if (changed) {
+          rec.data.h = merged;
+          await store.write(rec.data, rec.tag);
+        }
+        return send(200, { changed });
+      }
       if(path==="/diary-link" && env.pluginStore){
         const linked=await env.pluginStore.get("chat-link");
         const access=async()=>({connected:!!linked,coach:!!linked&&linked===await env.pluginStore.get("coach-link"),workouts:!!linked&&linked===await env.pluginStore.get("workout-link")});
@@ -213,13 +239,25 @@ export function createApp(env, store, feed, remote = fetch) {
   };
 }
 
-const london=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London"}).format(new Date());
-function setSnapshot(db,day,now){
-  const today=()=>now,week=k=>{
+const ukDate = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London"});
+const london = () => ukDate.format(new Date());
+function week(k) {
     const start=new Date(k+"T12:00:00Z");
     start.setUTCDate(start.getUTCDate()-start.getUTCDay());
     return Array.from({length:7},(_,i)=>new Date(+start+86400000*i).toISOString().slice(0,10));
-  };
+}
+function trainingIndex(db, start, end) {
+  const hevy = new Map(), wurq = new Map();
+  for (const w of db.h || []) {
+    if (w.date < start || w.date > end) continue;
+    if (!hevy.has(w.date)) hevy.set(w.date, []);
+    hevy.get(w.date).push(w);
+  }
+  for (const w of db.wu || [])
+    if (w.date >= start && w.date <= end && !wurq.has(w.date)) wurq.set(w.date, w);
+  return { hevy, wurq };
+}
+function setSnapshot(db,day,now,index){
       function boardSummary(k) {
         return (db.days[k]?.neon || []).map(([type,parts])=>
           (type==="-"?"CrossFit":type)+" · "+parts.map(p=>p.join(" ")).join(" · ")).join("\n");
@@ -289,16 +327,16 @@ function setSnapshot(db,day,now){
       }
       function daySets(k) {
         const d = db.days[k] || {},
-          lines = [],
+          labels = [],
           sums = muscles.map(() => [0, 0, 0]);
         function add(source, label, n) {
           const i = muscleFor(label);
           if (!n) return;
           if (i >= 0) sums[i][source] += n;
-          lines.push({ source: ["Hevy", "Log", "WurQ"][source], label, n, i });
+          labels.push(label);
         }
         const seen = new Set();
-        for (const w of db.h.filter((x) => x.date === k)) {
+        for (const w of index.hevy.get(k) || []) {
           const id = w.id || JSON.stringify([w.title, w.ex]);
           if (seen.has(id)) continue;
           seen.add(id);
@@ -306,13 +344,13 @@ function setSnapshot(db,day,now){
             add(0, label, sets.filter((x) => Number(x[1]) > 0).length);
         }
         const logged = d.status === "Done" || !!d.neon?.length,
-          result = db.wu.find((x) => x.date === k);
+          result = index.wurq.get(k);
         const imported=muscles.map(()=>0);
         for(const [,parts] of d.neon||[]){
           for(const [label,score] of parts){
             const n=Number(score.match(/^(\d{1,2})\s*[x×]\s*\d+\b/i)?.[1]), i=muscleFor(label);
             if(i>=0&&n>0&&n<=20&&!/imported|warm.?up|failed/i.test(score)){
-              imported[i]+=n;lines.push({source:"Neon",label,n,i});
+              imported[i]+=n;labels.push(label);
             }
           }
         }
@@ -337,7 +375,7 @@ function setSnapshot(db,day,now){
           boardSummary(k), logged && d.note,
           logged && d.actual,
           result?.text,
-          ...lines.map((x) => x.label),
+          ...labels,
         ].some((x) => x && dynamicPull(x));
 
         const automatic = sums.map((row) => Math.max(...row));
@@ -352,24 +390,11 @@ function setSnapshot(db,day,now){
         const signature = JSON.stringify([logged, !!result, sums, paired]);
         const review =
           (logged || !!result || overlap) && d.setReview !== signature;
-        return {
-          k,
-          lines,
-          counts,
-          automatic,
-          overlap,
-          paired,
-          kipping,
-          review,
-          sums,
-          logged,
-          result,
-          signature,
-        };
+        return { k, counts, kipping, review };
       }
       function weeklySets(k = day) {
         const dates = week(k),
-          days = dates.filter((x) => x <= today()).map(daySets);
+          days = dates.filter((x) => x <= now).map(daySets);
         const groups = muscles.map(
           ([name, min, max, priority, exercise], i) => {
             const done = days.reduce((n, d) => n + d.counts[i], 0);
@@ -401,11 +426,25 @@ export async function diaryTool(store,name,a,now=london(),feed){
   const k=a?.date??now;
   if(!a||typeof k!=="string"||!/^20\d\d-\d\d-\d\d$/.test(k)||
      !Number.isFinite(Date.parse(k))||new Date(k).toISOString().slice(0,10)!==k)fail();
-  const record=await store.read();
+  const writes = name === "change_meal" || name === "change_workout" || name === "update_coaching";
+  const record = await (writes || !store.readView ? store.read() : store.readView());
   if(!record)fail(409);
   const db=record.data;
-  if(name==="weekly_sets")return setSnapshot(db,k,now);
   const shift=(end,n)=>new Date(Date.parse(end)+86400000*n).toISOString().slice(0,10);
+  const days=a.days??(name==="weight_history"?90:7);
+  // Build the index only when needed. An earlier selection still needs the
+  // whole week for set counts, while its training history stops at that date.
+  let index;
+  function training() {
+    if (index) return index;
+    if (name === "training_history" || name === "hevy_progress") {
+      const span = name === "hevy_progress" ? 366 : days;
+      return index = trainingIndex(db, shift(k, 1-span), k);
+    }
+    const last = name === "coach_brief" && k > now ? now : k;
+    return index = trainingIndex(db, shift(last, -6), week(k)[6]);
+  }
+  if(name==="weekly_sets")return setSnapshot(db,k,now,training());
   const profile=revision=>({
     revision,today:now,profile:typeof db.profile==="string"?db.profile:"",
     targets:{training_kcal:db.targets[0],rest_kcal:db.targets[1],protein_g:db.targets[2]},
@@ -435,22 +474,29 @@ export async function diaryTool(store,name,a,now=london(),feed){
   }
   if(name==="coaching_profile")return profile(record.tag);
   const inRange=(date,start,end)=>date>=start&&date<=end;
+  const compact = name === "fitness_dashboard" && a.compact === true;
   const history=(start,end)=>{
-    const keys=new Set([...Object.keys(db.days),...db.h.map(w=>w.date),...db.wu.map(w=>w.date)]);
-    return [...keys].filter(d=>inRange(d,start,end)&&d<=now).sort().reverse().flatMap(date=>{
+    const {hevy: byDay, wurq: reports} = training();
+    const keys = [];
+    for (let d = end > now ? now : end; d >= start; d = shift(d,-1)) {
+      if (db.days[d] || byDay.has(d) || reports.has(d)) keys.push(d);
+    }
+    return keys.flatMap(date=>{
       const d=db.days[date]||{}, seen=new Set(), hevy=[];
-      for(const h of db.h.filter(w=>w.date===date)){
+      for(const h of byDay.get(date) || []){
         const id=h.id||JSON.stringify([h.title,h.ex]);
         if(seen.has(id))continue;
-        seen.add(id);hevy.push({title:h.title,exercises:h.ex.map(([name,sets])=>({name,kg_reps:sets}))});
+        seen.add(id);hevy.push(compact ? h.title : {title:h.title,exercises:h.ex.map(([name,sets])=>({name,kg_reps:sets}))});
       }
-      const wurq=db.wu.find(w=>w.date===date)?.text;
+      const wurq=reports.get(date)?.text;
       if(!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
+      if (compact) return [{date,hevy,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
+        workout:d.actual,note:d.note,hasWurQ:!!wurq}];
       return [{date,hevy,neon_results:d.neon||[],class_logged:!!d.classLogged,
         completed_programme:d.performed?.text,training_note:d.note,workout:d.actual,wurq_report:wurq}];
     });
   };
-  const days=a.days??(name==="weight_history"?90:7);
+
   if(!Number.isInteger(days)||days<1||days>(name==="weight_history"?366:31))fail();
   const start=shift(k,1-days);
   if(name==="training_history")return {start,end:k,training:history(start,k),revision:record.tag};
@@ -493,22 +539,28 @@ export async function diaryTool(store,name,a,now=london(),feed){
       delete d.train;delete d.setReview;
     }
     const {tag}=await store.write(db,record.tag);
-    return {date:k,revision:tag,action:a.action,training:history(k,k),sets:setSnapshot(db,k,now)};
+    return {date:k,revision:tag,action:a.action,training:history(k,k),sets:setSnapshot(db,k,now,training())};
   }
   let overview;
+  if (name === "basic_dashboard")
+    overview = { limited:true, week:setSnapshot(db,k,now,training()) };
   if(name==="coach_brief"||name==="neon_week"||name==="fitness_dashboard"){
-    const sets=setSnapshot(db,k,now), source=(await feed?.read())?.data;
+    const dates = week(k);
+    const source = name !== "neon_week" && dates.every(d => db.wods?.[d]) ? undefined :
+      (await (feed?.readView ? feed.readView() : feed?.read()))?.data;
     const classes=Array.from({length:7},(_,i)=>{
-      const date=shift(sets.start,i),w=db.wods?.[date]||source?.programme?.[date];
+      const date=dates[i],w=db.wods?.[date]||source?.programme?.[date];
+      if (compact) return {date,summary:w ? w.title || w.text?.slice(0,90) || w.type : "Unavailable"};
       return w?{date,type:w.type,title:w.title,text:w.text}:{date,missing:true};
     });
     const programme={classes,feed_updated:source?.updated};
     if(name==="neon_week")return programme;
+    const sets=setSnapshot(db,k,now,training());
     const end=k>now?now:k;
     if(name==="coach_brief")return {...profile(record.tag),sets,programme,recent:history(shift(end,-6),end)};
     overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end)};
   }
-  const day=db.days[k]||{meals:[]},meals=day.meals;
+  const day=db.days[k]||{meals:[]},meals=day.meals||[];
   let revision=record.tag;
   if(name==="change_meal"){
     if(!a.date||k>now||!["add","replace","bin"].includes(a.action))fail();
@@ -530,13 +582,14 @@ export async function diaryTool(store,name,a,now=london(),feed){
         meals.push(meal);
       }else meals[i]=meal;
     }
+    day.meals=meals;
     db.days[k]=day;
     revision=(await store.write(db,revision)).tag;
   }else if(name!=="daily_meals"&&!overview)fail();
   const active=day.train??(!!day.neon?.length||["Done","Gym","Class"].includes(day.status)||
-    (!day.status&&[...db.h,...db.wu].some(w=>w.date===k)));
+    (!day.status&&(index ? index.hevy.has(k)||index.wurq.has(k) : db.h?.some(w=>w.date===k)||db.wu?.some(w=>w.date===k))));
   const sum=field=>Math.round(meals.reduce((n,m)=>n+m[field],0)*100)/100;
-  const nutrition={date:k,revision,meals:meals.map(({title,cal,pro,carbs,fat,ingredients},i)=>({position:i+1,title,cal,pro,carbs,fat,ingredients})),
+  const nutrition={date:k,revision,meals:overview ? undefined : meals.map(({title,cal,pro,carbs,fat,ingredients},i)=>({position:i+1,title,cal,pro,carbs,fat,ingredients})),
     total:{kcal:sum("cal"),protein_g:sum("pro"),carbs_g:meals.every(m=>Number.isFinite(m.carbs))?sum("carbs"):null,fat_g:meals.every(m=>Number.isFinite(m.fat))?sum("fat"):null},
     target:{kcal:db.targets[active?0:1],protein_g:db.targets[2]}};
   if(!overview)return nutrition;

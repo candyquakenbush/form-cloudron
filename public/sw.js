@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-const name = "form-shell-3",
+const name = "form-shell-4",
   paths = ["/", "/app.webmanifest", "/icon.svg"];
 self.addEventListener("install", (e) =>
   e.waitUntil(caches.open(name).then((c) => c.addAll(paths))),
@@ -25,15 +25,13 @@ self.addEventListener("fetch", (e) => {
     e.request.method !== "GET"
   )
     return;
-  e.respondWith(
-    fetch(e.request)
-      .then(async (r) => {
-        if (r.ok) {
-          const cache = await caches.open(name);
-          await cache.put(u.pathname, r.clone());
-        }
-        return r;
-      })
-      .catch(() => caches.match(u.pathname)),
-  );
+  // Never wait for a cache write to display the page. Only static assets
+  // listed above are eligible. Personal responses stay out of Cache Storage.
+  const network = fetch(e.request);
+  e.waitUntil(network.then((r) => {
+    if (!r.ok) return;
+    const copy = r.clone();
+    return caches.open(name).then(cache => cache.put(u.pathname, copy));
+  }).catch(() => {}));
+  e.respondWith(network.catch(() => caches.match(u.pathname)));
 });

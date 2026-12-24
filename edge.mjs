@@ -10,7 +10,17 @@ function fail(status, message) {
 export function encryptedStore(env, storage, feed = false) {
   const key = feed ? "wodboard" : "diary";
   const { seal, open } = codec(env, feed);
+  // Only the read-only projections may share a decoded snapshot. Always check
+  // the durable revision, including after writes from another request.
+  let view;
   return {
+    async readView() {
+      const saved = await storage.get(key);
+      if (!saved) return null;
+      if (view?.tag !== saved.tag)
+        view = { tag: saved.tag, data: open(Buffer.from(saved.body)) };
+      return view;
+    },
     async read() {
       const saved = await storage.get(key);
       return saved
@@ -37,6 +47,7 @@ export function encryptedStore(env, storage, feed = false) {
           fail(409, "Another device changed the file.");
         await tx.put(key, { tag: next, body });
       });
+      view = undefined;
       return { tag: next };
     },
   };
@@ -52,6 +63,7 @@ export function makeDiary(env, storage, remote = fetch) {
     const url = new URL(request.url);
     const req = {
       url: url.pathname,
+      date: url.searchParams.get("date"),
       method: request.method,
       headers: { ...Object.fromEntries(request.headers), host: url.host },
       setEncoding() {},
@@ -81,6 +93,7 @@ export function makeDiary(env, storage, remote = fetch) {
 }
 const files = new Set([
   "/",
+  "/manage/",
   "/sw.js",
   "/icon.svg",
   "/app.webmanifest",
@@ -89,6 +102,8 @@ const files = new Set([
   "/source.tar.gz",
 ]);
 const routes = new Set([
+  "/dashboard",
+  "/sync-hevy",
   "/setup",
   "/login",
   "/logout",

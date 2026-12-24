@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Tits · Diary</title>
+  <link rel="manifest" href="/app.webmanifest" /><link
+    rel="icon"
+    href="/icon.svg"
+  /><meta name="theme-color" content="#fffaf0" /><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #29253f;
+      background: #fffaf0;
+      font: 16px/1.45 system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 650px;
+      margin: auto;
+      padding: clamp(12px, 4vw, 24px);
+    }
+    header,
+    .line,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font: italic bold 36px Georgia;
+      letter-spacing: -1.5px;
+    }
+    h1:before {
+      content: "✦";
+      color: #d05234;
+      margin-right: 8px;
+      font-size: 28px;
+    }
+    h2 {
+      font: bold 24px Georgia;
+      margin: 15px 0 10px;
+    }
+    small,
+    #status {
+      font-size: 13px;
+      color: #655d73;
+    }
+    #status {
+      padding: 8px 0;
+    }
+    button,
+    input {
+      color: inherit;
+      font: inherit;
+      border: 1px solid #d5cdd0;
+      background: #fffdf8;
+      border-radius: 13px;
+      padding: 8px 12px;
+      max-width: 100%;
+    }
+    button,
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button {
+      font-size: 14px;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    #refresh {
+      border: 1.5px solid #29253f;
+      background: #ffce66;
+      box-shadow: 0 2px #29253f;
+    }
+    #stamp {
+      background: transparent;
+      border: 0;
+      padding: 0;
+    }
+    #nav,
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    #nav {
+      margin-top: 14px;
+    }
+    #nav button {
+      padding: 9px 3px;
+    }
+    #nav button[aria-pressed="true"] {
+      background: #302a47;
+      color: white;
+      border-color: #302a47;
+    }
+    .pair {
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .pair section {
+      background: #e8defa;
+      border-radius: 17px;
+      padding: 14px;
+    }
+    .pair section + section {
+      background: #e2edda;
+    }
+    .pair b {
+      display: block;
+      font: bold 27px Georgia;
+    }
+    .track {
+      height: 7px;
+      background: #29253f18;
+      border-radius: 8px;
+      margin: 7px 0;
+      overflow: hidden;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      background: #7951ad;
+      border-radius: 8px;
+    }
+    .pair section + section i,
+    .met i {
+      background: #39745d;
+    }
+    .set {
+      padding: 7px 0;
+    }
+    .set span:last-child {
+      white-space: nowrap;
+      font-size: 14px;
+    }
+    .gap {
+      font-weight: 700;
+      color: #813d23;
+    }
+    details {
+      border-bottom: 1px solid #ded7cd;
+    }
+    summary {
+      padding: 12px 0;
+    }
+    details p {
+      white-space: pre-line;
+      padding-bottom: 12px;
+      overflow-wrap: anywhere;
+    }
+    summary,
+    section {
+      overflow-wrap: anywhere;
+    }
+    footer {
+      border-top: 1px solid #ded7cd;
+      margin-top: 16px;
+      padding: 12px 0 2px;
+    }
+    a {
+      color: #513d78;
+      font-weight: 600;
+    }
+    .note {
+      background: #f6eddd;
+      border-radius: 14px;
+      padding: 12px;
+      margin: 8px 0;
+      font-size: 14px;
+    }
+    #datebox {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    input[type="date"] {
+      font-size: 16px;
+      min-width: 0;
+      padding: 5px;
+    }
+    button:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid #8463ba;
+    }
+    @media (max-width: 390px) {
+      .pair section {
+        padding: 10px;
+      }
+      .pair b {
+        font-size: 24px;
+      }
+      .set {
+        font-size: 14px;
+      }
+      .set span:last-child {
+        font-size: 13px;
+      }
+      main {
+        padding: 10px;
+      }
+    }
+    @media (max-width: 360px) {
+      header {
+        flex-wrap: wrap;
+      }
+    }
+    #panel p {
+      overflow-wrap: anywhere;
+    }
+    button {
+      min-height: 44px;
+    }
+  </style>
+  <body class="full">
+    <main>
+      <header>
+        <h1>Tits</h1>
+        <div id="datebox">
+          <input type="date" id="when" aria-label="Diary date" /><button
+            id="refresh"
+          >
+            Refresh
+          </button>
+        </div>
+      </header>
+      <div class="line">
+        <p id="status" role="status">Reading your diary…</p>
+        <small id="cloud"></small>
+      </div>
+      <div id="summary"></div>
+      <div id="nav"></div>
+      <section id="panel"></section>
+      <footer>
+        <button id="stamp">Today</button
+        ><a href="/manage/" id="manage">Manage diary</a>
+      </footer>
+      <small><a href="/source.tar.gz" download>Source</a> · AGPLv3</small>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let data,
+        selected = "Sets",
+        request = 0,
+        lastRead = 0,
+        chosen = "",
+        syncing = false;
+      const fmt = (n) => Number(n.toFixed(1)).toLocaleString("en-GB"),
+        date = (k) =>
+          new Date(k + "T12:00:00Z").toLocaleDateString("en-GB", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            timeZone: "Europe/London",
+          });
+      function add(p, t, v = "", c = "") {
+        const e = document.createElement(t);
+        e.textContent = v;
+        e.className = c;
+        p.append(e);
+        return e;
+      }
+      function bar(p, v, max) {
+        if (!max) return;
+        let track = add(p, "div", "", "track");
+        add(track, "i").style.width = Math.min(100, (v / max) * 100) + "%";
+      }
+      function detail(p, title, body, open = false) {
+        const el = add(p, "details");
+        add(el, "summary", title);
+        add(el, "p", body);
+        el.open = open;
+      }
+      function show() {
+        const { day, week, recent, classes } = data,
+          food = $("summary"),
+          nav = $("nav"),
+          panel = $("panel");
+        food.replaceChildren();
+        nav.replaceChildren();
+        panel.replaceChildren();
+        panel.scrollTop = 0;
+
+        $("when").value = day.date;
+        const pair = add(food, "div", "", "pair");
+        for (let [key, label, unit] of [
+          ["kcal", "Calories", "kcal"],
+          ["protein_g", "Protein", "g"],
+        ]) {
+          const t = day.total[key],
+            m = day.target[key],
+            box = add(pair, "section");
+          add(box, "span", label);
+          add(box, "b", fmt(t) + " " + unit);
+          bar(box, t, m);
+          add(
+            box,
+            "small",
+            fmt(Math.abs(m - t)) +
+              (t > m ? " over" : " left") +
+              " of " +
+              fmt(m),
+          );
+        }
+        const meals = add(food, "details");
+        add(
+          meals,
+          "summary",
+          day.meals.length ? "Meals · " + day.meals.length : "No meals logged",
+        );
+        day.meals.forEach((m) =>
+          add(
+            meals,
+            "p",
+            m.title +
+              " · " +
+              fmt(m.cal) +
+              " kcal · " +
+              fmt(m.pro) +
+              " g protein",
+          ),
+        );
+        const macros = ["carbs_g", "fat_g"].map(
+          (k, i) =>
+            (i ? "Fat" : "Carbs") +
+            " " +
+            (day.total[k] == null ? "incomplete" : fmt(day.total[k]) + " g"),
+        );
+        add(meals, "p", macros.join(" · "));
+
+        for (let label of ["Sets", "Training", "Neon"]) {
+          const button = add(nav, "button", label);
+          button.setAttribute("aria-pressed", String(selected === label));
+          button.onclick = () => {
+            selected = label;
+            show();
+          };
+        }
+        const period = date(week.start) + " – " + date(week.end);
+        add(
+          panel,
+          "h2",
+          {
+            Sets: "Weekly sets",
+            Training: "Completed training",
+            Neon: "Neon programming",
+          }[selected],
+        );
+        add(panel, "small", period);
+        if (selected === "Sets") {
+          const gaps = week.groups.filter((g) => g.left);
+          add(
+            panel,
+            "p",
+            gaps.length
+              ? "To reach minimums · " +
+                  gaps
+                    .map((g) => g.left + " " + g.name.toLowerCase())
+                    .join(", ")
+              : "Weekly minimums reached",
+            "note",
+          );
+          for (let g of week.groups) {
+            const line = add(panel, "div", "", "set " + (g.left ? "" : "met")),
+              row = add(line, "div", "", "line");
+            add(row, "span", g.name);
+            add(
+              row,
+              "span",
+              g.done +
+                " / " +
+                g.min +
+                (g.max === g.min ? "" : "–" + g.max) +
+                (g.left ? " · " + g.left + " left" : g.over ? " · above" : ""),
+              g.left ? "gap" : "",
+            );
+            bar(line, g.done, g.min || g.max);
+          }
+          if (week.review?.length)
+            add(
+              panel,
+              "p",
+              "Review " + week.review.map(date).join(", "),
+              "note",
+            );
+        } else if (selected === "Training") {
+          if (!recent?.length)
+            add(panel, "p", "No training recorded this week.", "note");
+          for (let r of recent || []) {
+            let lines = [],
+              titles = [];
+            for (let h of r.hevy || []) {
+              titles.push(h.title);
+              for (let ex of h.exercises)
+                lines.push(
+                  ex.name +
+                    " · " +
+                    ex.kg_reps
+                      .map(
+                        ([k, n]) =>
+                          (k == null ? "" : k + " kg × ") + (n ?? "–"),
+                      )
+                      .join(", "),
+                );
+            }
+            for (let [type, parts] of r.neon_results || []) {
+              titles.push(type === "-" ? "CrossFit" : type);
+              for (let [m, s] of parts) lines.push(m + " · " + s);
+            }
+            if (r.workout) titles.push(r.workout);
+            if (r.wurq_report) lines.push("WurQ · " + r.wurq_report);
+            detail(
+              panel,
+              date(r.date) +
+                " · " +
+                ([...new Set(titles)].join(" / ") || "Session"),
+              [r.training_note, ...lines, r.completed_programme]
+                .filter(Boolean)
+                .join("\\n") || "No further detail.",
+              r.date === day.date,
+            );
+          }
+        } else
+          for (let c of classes || []) {
+            if (c.missing) {
+              add(
+                panel,
+                "p",
+                date(c.date) + " · No programme available",
+                "note",
+              );
+              continue;
+            }
+            detail(
+              panel,
+              date(c.date) + " · " + (c.title || c.type || "Class"),
+              c.text || "Details unavailable",
+              c.date === day.date,
+            );
+          }
+        $("status").textContent =
+          "Updated " +
+          new Date(data.asOf).toLocaleTimeString("en-GB", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Europe/London",
+          }) +
+          " UK time";
+      }
+      async function refreshHevy() {
+        if (
+          syncing ||
+          !data.hevyEnabled ||
+          localStorage.getItem("form-hevy-auto") !== "yes" ||
+          Date.now() - Number(localStorage.getItem("form-hevy-last-attempt")) <
+            900000
+        )
+          return;
+        syncing = true;
+        try {
+          localStorage.setItem("form-hevy-last-attempt", String(Date.now()));
+          const response = await fetch("/sync-hevy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+          if (!response.ok) throw Error();
+          localStorage.setItem("form-hevy-time", String(Date.now()));
+          localStorage.removeItem("form-hevy-error");
+          if ((await response.json()).changed) await load(chosen);
+        } catch {
+          localStorage.setItem("form-hevy-error", "yes");
+          $("status").textContent = "Hevy refresh failed. Check Manage diary.";
+        } finally {
+          syncing = false;
+        }
+      }
+      async function load(key = "") {
+        const id = ++request;
+        chosen = key;
+        $("cloud").textContent = "Checking…";
+        $("refresh").disabled = true;
+        try {
+          const response = await fetch(
+            "/dashboard" + (key ? "?date=" + encodeURIComponent(key) : ""),
+            { cache: "no-store" },
+          );
+          const view = await response.json();
+          if (id !== request) return;
+          if ([401, 403, 409, 503].includes(response.status)) {
+            data = null;
+            for (const part of ["summary", "nav", "panel"])
+              $(part).replaceChildren();
+            $("manage").textContent =
+              response.status === 401 ? "Sign in" : "Manage diary";
+            $("status").textContent = "Open your private diary to continue.";
+            $("cloud").textContent = "Connect";
+            return;
+          }
+          if (!response.ok || !view.day || !view.week) throw Error();
+          data = view;
+          show();
+          lastRead = Date.now();
+          $("manage").textContent = "Manage diary";
+          $("cloud").textContent = "Synced";
+          refreshHevy();
+        } catch {
+          if (id !== request) return;
+          chosen = data?.day.date || "";
+          $("when").value = chosen;
+          $("cloud").textContent = "Offline";
+          $("status").textContent = data
+            ? "Showing last result. Refresh to retry."
+            : "Could not read your diary. Try Refresh.";
+        } finally {
+          if (id === request) $("refresh").disabled = false;
+        }
+      }
+      $("when").onchange = () => load($("when").value);
+      $("refresh").onclick = () => load(chosen);
+      $("stamp").onclick = () => load();
+      function resume() {
+        if (!document.hidden && Date.now() - lastRead > 15000) load(chosen);
+      }
+      document.addEventListener("visibilitychange", resume);
+      window.addEventListener("pageshow", (e) => {
+        if (e.persisted) load(chosen);
+      });
+      window.addEventListener("online", resume);
+      if ("serviceWorker" in navigator)
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      if (
+        location.hash === "#setup" ||
+        localStorage.getItem("form-dirty") === "yes"
+      )
+        location.replace("/manage/" + location.hash);
+      else load();
+    </script>
+  </body>
+</html>

@@ -27,3 +27,21 @@ Cloudflare Workers Builds runs the checks and deploys changes pushed to the conn
 For a local check with Node 24, run `npm run verify:cloudflare` then `npx --yes wrangler@4.177.0 deploy --dry-run`. The local test uses a separate namespace with dummy credentials. The production build publishes only the seven files listed in cloud-build.sh, including the AGPL source archive made from the explicit list in source.sh.
 
 [Worker Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/) · [Runtime secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [Durable Object pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+
+### Dashboard and data flow
+
+The Cloudflare home page reads one authenticated, read-only dashboard projection.
+It keeps the selected day and week in memory. Opening another tab within the
+dashboard needs no extra request. ChatGPT talks directly to the diary through
+the linked plugin. The compact read omits exercise details and full programming.
+The interactive view can still request both.
+
+Use **Manage diary** for sign-in, backups, imports, corrections, ChatGPT permissions
+and the older editor. Existing unsent local edits open there automatically.
+Keep the home page sync indicator for the Mac importer. Automatic Hevy refresh
+uses the existing per-device preference and only writes if the workout list
+changes. It is separate from the dashboard request.
+
+The server checks stored revisions before reusing a decoded read-only snapshot.
+Edits always use a separate copy and the existing transaction checks. No storage
+migration or change of encryption keys is required.

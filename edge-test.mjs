@@ -183,6 +183,9 @@ assert.equal((await call("/diary-link",{fingerprint})).status,200);
 const date="2025-02-02", prior=await (await call("/records")).json();
 Object.assign(prior.data,{chat:["hidden"],notes:[],weights:{[date]:70},wods:{[date]:{text:"Squats"}},days:{},wu:[{date,text:"Sample"}],h:[{date,ex:[["Lateral raise",[[1,12],[1,13]]]]}]});
 assert.equal((await call("/records",prior,{},"PUT")).status,200);
+const limited=await (await tool("fitness_dashboard",{date})).json();
+assert(limited.limited && !limited.recent && !limited.classes);
+assert(!JSON.stringify(limited).includes("Sample"));
 const week=await (await tool("weekly_sets",{date})).json();
 assert.equal(week.start,date);
 assert.equal(week.groups[1].left,4);
@@ -211,6 +214,11 @@ assert.equal(forgotten.notes.length,0);
 const target=await (await edit("targets",forgotten.revision,{training_kcal:2400,rest_kcal:2100,protein_g:120})).json();
 assert.equal(target.targets.training_kcal,2400);
 const dashboard=await (await tool("fitness_dashboard",{date})).json();
+const compact=await (await tool("fitness_dashboard",{date,compact:true})).json();
+assert.deepEqual(compact.week,dashboard.week);
+assert.deepEqual(compact.day,dashboard.day);
+assert.equal(compact.recent[0].hasWurQ,true);
+assert(!JSON.stringify(compact).includes("kg_reps"));
 assert.equal(dashboard.day.date,date);
 assert.equal(dashboard.classes[0].text,"Squats");
 assert.equal(dashboard.recent[0].hevy.length,1);
@@ -267,3 +275,57 @@ assert.equal((await call("/setup", proof, { cookie: browser })).status, 409);
 console.log(
   "Owner approval, password sign-in, restart and overwrite protection passed",
 );
+
+// A full diary read is never required to paint the home screen.
+{
+ const db=new Map();
+ const mem={get:k=>db.get(k),put:(k,v)=>db.set(k,v),transaction:cb=>cb(mem)};
+ const day="2025-01-12";
+ const sample={days:{[day]:{meals:[]}},chat:["private"],targets:[2400,2000,120],wu:[],h:[]};
+ const provider=async()=>Response.json({workouts:[{id:"solo",title:"Upper",start_time:day+"T10:00:00Z",exercises:[{title:"Lat Pulldown",sets:[{weight_kg:10,reps:8}]}]}]});
+ env.FORM_KEY=randomBytes(32).toString("hex");env.FORM_ACCESS=randomBytes(32).toString("hex");
+ handler=makeDiary(env,mem,provider);
+ session=(await call("/login",{code:env.FORM_ACCESS})).headers.get("set-cookie").split(";")[0];
+ assert.equal((await call("/dashboard", null, {cookie:""})).status,401);
+ assert.equal((await call("/dashboard?date=2026-02-30")).status,400);
+ assert.equal((await call("/sync-hevy",{}, {cookie:""})).status,401);
+ assert.equal((await call("/sync-hevy",{}, {origin:"https://wrong.invalid"})).status,403);
+ const save=await call("/records",{data:sample,tag:null},{},"PUT");
+ assert.equal(save.status,200);
+ const view=async()=> (await call("/dashboard?date="+day)).json();
+ assert.equal((await view()).recent.length,0);
+ assert.equal((await (await call("/sync-hevy",{})).json()).changed,true);
+ const updated=await view();
+ assert.equal(updated.day.date,day);
+ assert.equal(updated.week.groups[0].done,1);
+ assert(!JSON.stringify(updated).includes("private"));
+ assert.equal((await (await call("/sync-hevy",{})).json()).changed,false);
+ assert.deepEqual((await (await call("/records")).json()).data.chat,["private"]);
+}
+console.log("Dashboard isolation, date selection, cache invalidation and Hevy refresh passed");
+
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { diaryTool } from "./app.mjs";
+{
+ const date="2026-12-20";
+ const data={days:{[date]:{meals:[]}},targets:[2600,2250,150],wu:[],h:[{date:"2026-12-22",title:"Upper",ex:[["Lat pulldown",[[30,10]]]]}]};
+ const fixture=await diaryTool({read:async()=>({data})},"fitness_dashboard",{date},"2026-12-24");
+ assert.equal(fixture.week.groups[0].done,1,"Selecting Sunday must retain later sets");
+ assert.equal(fixture.recent.length,0,"History stops on the requested date");
+ const nodes={},requests=[],node=()=>({children:[],style:{},append(n){this.children.push(n)},setAttribute(){},replaceChildren(){this.children=[]}});
+ const doc={getElementById:id=>nodes[id]??=node(),createElement:node,addEventListener(){}};
+ const ctx={window:{addEventListener(){}},location:{hash:""},navigator:{},localStorage:{getItem:()=>null},document:doc,fetch:async path=>{requests.push(path);return Response.json(fixture)}};
+ const script=readFileSync("public/dashboard.html","utf8").split("<script>")[1].split("</script>")[0];
+ await vm.runInNewContext(script,ctx);
+ assert.deepEqual(requests,["/dashboard"]);
+ assert.equal(nodes.cloud.textContent,"Synced");
+ assert.equal(nodes.nav.children.length,3);
+ nodes.nav.children[1].onclick();assert.match(JSON.stringify(nodes.panel),/Completed training/);
+ nodes.nav.children[2].onclick();assert.match(JSON.stringify(nodes.panel),/Neon programming/);
+ assert.equal(requests.length,1);
+ ctx.fetch=async()=>Response.json({},{status:401});
+ await nodes.refresh.onclick();
+ assert.equal(nodes.cloud.textContent,"Connect");assert.equal(nodes.panel.children.length,0);
+ console.log("Single request, tab switching, signed-out view and Sunday regression passed");
+}
