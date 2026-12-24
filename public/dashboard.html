@@ -323,6 +323,24 @@ header{flex-wrap:wrap}
 .weekView .fold>details>summary{font-weight:400}
 .weekView .fold>summary>span{color:#493852}
 .weekView .fold>summary>strong{color:#4b3969;background:#ece5f4;padding:4px 7px;border-radius:8px}
+
+.activity{margin-top:16px}
+.activity .line{padding:9px 0;border-bottom:1px solid #ded7cd;font-size:14px}
+.activity .line span:last-child{text-align:right}
+.weekView .fold>summary strong{line-height:1.35}
+@media(min-width:820px){
+ main{max-width:1160px;padding:18px 32px}
+ main:has(.weekView){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);column-gap:clamp(30px,4vw,60px);align-items:start}
+ main>*{grid-column:1/-1}
+ main:has(.weekView) #summary,main:has(.weekView) #nav,.tracker{grid-column:1}
+ main #panel:has(.weekView){display:contents}
+ .weekView{grid-column:2;grid-row:3/6;margin:0;min-width:0}
+ .weekView h2{margin-top:0}
+ .tracker h2{margin-bottom:2px}
+ .weekView .fold>summary{min-height:56px}
+ .weekView .weekBrief{padding:16px}
+ .set{padding:5px 0}
+}
 </style>
   <body class="full">
     <main>
@@ -383,20 +401,50 @@ header{flex-wrap:wrap}
         add(el, "p", body);
         el.open = open;
       }
-      function showWeek(panel,w){
+      function readable(text){
+  return String(text||"").replace(/(\d+) x (\d+)/gi,"$1 × $2")
+    .replace(/top load unchanged vs (\d{4}-\d\d-\d\d) \([\d.]+ kg\)/g,"Same top weight as $1")
+    .replace(/\b\d{4}-\d\d-\d\d\b/g,k=>new Date(k+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}));
+}
+function frequency(x){
+  if(x?.confirmedDays==null)return x?.status;
+  const days=(n,label)=>n+" "+label+" day"+(n===1?"":"s");
+  return [x.confirmedDays?days(x.confirmedDays,"confirmed"):"",x.likelyDays?days(x.likelyDays,x.confirmedDays?"additional likely":"likely"):""].filter(Boolean).join(", ")||"No recorded exposure";
+}
+function activity(parent,recent){
+  if(!recent?.length)return;
+  const box=add(parent,"section","","activity");
+  add(box,"h2","Recent activity");
+  for(const r of recent.slice(0,3)){
+    const line=add(box,"div","","line");
+    add(line,"small",date(r.date));
+    const titles=[...(r.sessions||[]).map(x=>x.type||x.benchmark||"Workout"),...(r.hevy||[]).map(h=>h.title||h),...(r.neon_results||[]).map(x=>x[0]),...(r.results||[]),r.workout].filter(Boolean);
+    add(line,"span",[...new Set(titles)].join(" · ")||"Training");
+  }
+}
+function sessionLines(r,titles,lines){
+  for(const x of r.sessions||[]){
+    titles.push(x.benchmark||x.type||"Workout");
+    lines.push([x.standard==="rx"?"Rx":x.standard,x.attendance,x.note,x.notes].filter(Boolean).join(" · "));
+    for(const z of x.movements||[])lines.push([z.name,z.actual_kg?.length?z.actual_kg.join(", ")+" kg":"",
+      z.sets?z.sets+(z.reps?" × "+z.reps:" sets"):"",z.successful_reps!=null?z.successful_reps+" successful":"",
+      z.failed_attempts?z.failed_attempts+" failed":"",z.largest_unbroken?"best "+z.largest_unbroken:"",z.notes].filter(Boolean).join(" · "));
+  }
+}
+function showWeek(panel,w){
   if(!w)return;
   const box=add(panel,"section","","weekView"), l=w.load, r=w.rolling;
   add(box,"h2","Weekly Training Overview");
   const head=add(box,"div","","weekBrief");
-  add(head,"p",w.summary.join(" "));
+  add(head,"p",readable(w.summary.join(" ")));
   if(w.priorities.length) add(head,"p",w.priorities.join(" "));
   const plural=(n,label)=>n+" "+label+(n===1?"":"s");
   function row(parent,name,value,body){
     const el=add(parent,body?"details":"div","",body?"":"split");
     const line=body?add(el,"summary"):el;
     add(line,"span",name);
-    add(line,"strong",value);
-    if(body)add(el,"p",body);
+    add(line,"strong",value==="No record"?"No recorded exposure":value==="Class format"?"Likely exposure":value);
+    if(body)add(el,"p",readable(body));
     return el;
   }
   function section(title,hint){
@@ -408,50 +456,53 @@ header{flex-wrap:wrap}
   }
   function group(title,hint,items,note){
     const block=section(title,hint);
-    for(const item of items)row(block,item.name,item.status,item.detail);
+    for(const item of items){
+      const label=items===w.conditioning?frequency(item):item.status;
+      row(block,item.name,label,items===w.conditioning&&item.detail?item.status+"\n"+item.detail:item.detail);
+    }
     if(items===w.conditioning)for(const [day,metrics] of w.measurements||[])row(block,date(day),"WurQ",metrics);
     add(block,"small",note);
   }
   const active=xs=>xs.filter(x=>x.status!=="No record");
   const hard=w.coverage.filter(x=>x.status==="Hard");
-  group("Muscle coverage",hard.length?hard.length+" hard":active(w.coverage).length+" groups",w.coverage,
+  group("Muscle coverage",hard.length?plural(hard.length,"group")+" trained hard":active(w.coverage).length?plural(active(w.coverage).length,"group")+" trained":"No recorded exposure",w.coverage,
     "Estimated demand, separate from effective sets. ≈ marks possible class movements.");
   const modes=active(w.conditioning);
-  group("Conditioning",modes.length?modes.map(x=>(x.status.startsWith("Estimated")?"≈ ":"")+x.name.split(" ")[0]).join(", "):"No record",w.conditioning,
+  group("Conditioning",modes.length?modes.map(x=>(x.confirmedDays||x.likelyDays||"")+(x.confirmedDays===0?" likely ":" ")+x.name.split(" ")[0].toLowerCase()+(x.confirmedDays&&x.likelyDays?" + "+x.likelyDays+" likely":"")).join(", "):"No recorded exposure",w.conditioning,
     "Elapsed time can include rest. Active time is shown separately when reported. Estimated class times are excluded.");
-  group("CrossFit development",plural(active(w.development).filter(x=>x.status!=="Class format").length,"area"),w.development,
+  group("CrossFit development",active(w.development).filter(x=>x.status!=="Class format").map(x=>x.name).slice(0,2).join(", ")||(active(w.development).length?"Likely exposure":"No recorded exposure"),w.development,
     "Class format indicates possible exposure only. Attendance and scores do not establish Rx.");
-  const load=section("Training load & recovery",plural(l.trained.length,"day"));
+  const load=section("Training load & recovery",plural(l.trained.length,"training day"));
   for(const [key,xs] of [["Trained",l.trained],["Rest",l.rest],["Unrecorded",l.unknown]])row(load,key,xs.join(", ")||"None");
   row(load,"Longest run",plural(l.longest,"day"));
   row(load,"Demanding",plural(l.demanding.length,"session"),l.demanding.join("\n"));
   for(const [day,types,scaling] of w.sessions||[])row(load,date(day),[...types,scaling].filter(Boolean).join(" · "));
   for(const warning of w.checks||[])add(load,"p",warning);
   for(const g of w.gymnastics||[]){
-    const fields=[[g.attempts,"attempts"],[g.successes,"successful"],[g.singles,"singles"],[g.best,"best unbroken"]];
-    const text=fields.filter(pair=>pair[0]).map(pair=>pair.join(" ")).join(" · ");
+    const fields=[[g.attempts,"attempts"],[g.failed,"failed"],[g.successes,"successful"],[g.singles,"singles"],[g.best,"best unbroken"]];
+    const text=fields.filter(pair=>pair[0]!=null).map(pair=>pair.join(" ")).join(" · ");
     if(text)row(load,date(g.date)+" · BMU",text);
   }
   if(l.incomplete.length)add(load,"small","Partial details · "+l.incomplete.join(", "));
   for(const c of l.clashes)add(load,"p",c);
   if(!r)return;
   add(box,"h3","Last four weeks");
-  add(box,"p",r.highlights.join(" "),"insight");
+  add(box,"p",readable(r.highlights.join(" ")),"insight");
   const dated=k=>date(k)+" "+k.slice(0,4);
-  const past=section("Training history",plural(r.trainingDays,"day"));
+  const past=section("Training history",plural(r.trainingDays,"training day"));
   add(past,"small",date(r.start)+" – "+date(r.end)+" · "+r.unknown+" unrecorded days. Counts are recorded days unless labelled.");
   row(past,"Demanding sessions",r.demanding+" vs "+r.previousDemanding+" previously");
   row(past,"Possible overlaps",String(r.overlaps));
-  row(past,"Mixed conditioning",plural(r.mixedDays,"day"));
+  row(past,"Mixed conditioning",frequency(r.conditioning?.[1])||plural(r.mixedDays,"day"));
   row(past,"Heavy DB conditioning",plural(r.heavyDays,"day"),r.lastHeavy?"Last confirmed · "+dated(r.lastHeavy):"No recent record");
-  for(const a of r.areas)row(past,a.name,plural(a.days,"day"),[
+  for(const a of r.areas)row(past,a.name,frequency({confirmedDays:a.days,likelyDays:a.likelyDays}),[
     "Previous 28 days · "+a.previousDays+" recorded",
     a.last?dated(a.last)+" · "+a.evidence:"No confirmed exposure in the review period.",
     a.comparison||"Insufficient comparable results."
   ].join("\n"));
   add(past,"h3","Last four completed weeks");
-  for(const [i,t] of r.targets.entries())row(past,t.name,t.reached+" of 4 confirmed",
-    r.weeks.map(x=>date(x.start)+" · "+x.done[i]+" / "+t.min+(x.unknown?" · gaps in diary":"")).join("\n"));
+  for(const [i,t] of r.targets.entries())row(past,t.name,[t.reached?t.reached+" met":"",t.shortfall?t.shortfall+" below":"",t.uncertain?t.uncertain+" incomplete":""].filter(Boolean).join(" · ")||"No confirmed minimum",
+    r.weeks.map(x=>date(x.start)+" · "+x.done[i]+" / "+t.min+(x.done[i]>=t.min?" · minimum reached":x.unknown?" · incomplete records":" · below minimum")).join("\n"));
 }
 function show() {
         const { day, week, recent, classes } = data,
@@ -519,8 +570,9 @@ function show() {
           };
         }
         const period = date(week.start) + " – " + date(week.end);
+ const tracker=selected==="Sets"?add(panel,"section","","tracker"):panel;
         add(
-          panel,
+          tracker,
           "h2",
           {
             Sets: "Weekly sets",
@@ -528,11 +580,11 @@ function show() {
             Neon: "Neon programming",
           }[selected],
         );
-        add(panel, "small", period);
+        add(tracker, "small", period);
         if (selected === "Sets") {
-          const gaps = week.groups.filter((g) => g.left);
+          const gaps = week.groups.filter(g=>g.min>0).filter((g) => g.left);
           add(
-            panel,
+            tracker,
             "p",
             gaps.length
               ? "To reach minimums · " +
@@ -542,8 +594,8 @@ function show() {
               : "Weekly minimums reached",
             "note",
           );
-          for (let g of week.groups) {
-            const line = add(panel, "div", "", "set " + (g.left ? "" : "met")),
+          for (let g of week.groups.filter(g=>g.min>0)) {
+            const line = add(tracker, "div", "", "set " + (g.left ? "" : "met")),
               row = add(line, "div", "", "line");
             add(row, "span", g.name);
             add(
@@ -560,18 +612,20 @@ function show() {
           }
           if (week.review?.length)
             add(
-              panel,
+              tracker,
               "p",
               "Review " + week.review.map(date).join(", "),
               "note",
             );
-          showWeek(panel, data.trainingWeek);
+          activity(tracker,recent);
+  showWeek(panel, data.trainingWeek);
         } else if (selected === "Training") {
           if (!recent?.length)
             add(panel, "p", "No training recorded this week.", "note");
           for (let r of recent || []) {
             let lines = [],
               titles = [];
+            sessionLines(r,titles,lines);
             for (let h of r.hevy || []) {
               titles.push(h.title);
               for (let ex of h.exercises)

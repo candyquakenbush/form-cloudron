@@ -2486,7 +2486,7 @@
           '<p>Carbs '+nutrient('carbs')+' · Fat '+nutrient('fat')+'</p>'+btn('Add food','meal()')+btn(training(day)?'Training day':'Rest day','flip()'))+
           '<div class="spanWeek">'+short(w[0])+' – '+short(w[6])+'</div>'+
           '<h3>Completed training</h3>'+(w.map(workout).join('')||'<p>No sessions logged this week.</p>')+
-          btn('All sessions','trainingArchive()','quiet')+'<h3>Weekly sets</h3>'+groups.map(g=>'<div class="setrow"><span>'+g.name+'</span><small>'+g.done+' / '+g.min+(g.max!==g.min?'–'+g.max:'')+'</small><b>'+(g.left?g.left+' left':g.over?'Above range':'✓')+'</b>'+meter(g.done,g.min||g.max)+'</div>').join('')+
+          btn('All sessions','trainingArchive()','quiet')+'<h3>Weekly sets</h3>'+groups.filter(g=>g.min>0).map(g=>'<div class="setrow"><span>'+g.name+'</span><small>'+g.done+' / '+g.min+(g.max!==g.min?'–'+g.max:'')+'</small><b>'+(g.left?g.left+' left':g.over?'Above range':'✓')+'</b>'+meter(g.done,g.min||g.max)+'</div>').join('')+
           btn('Review sets','volumeView()','quiet')+
           btn("Progress","historyView()","quiet")+neonGuide(guide);
       }
@@ -3939,7 +3939,7 @@ function reviewLegacy(day, workouts) {
               (g.left === 1 ? "set" : "sets"),
           )
           .join("<br>");
-        const rows = v.groups
+        const rows = v.groups.filter(g=>g.min>0)
           .map((g) => {
             const tag = g.over
               ? g.over + " above"
