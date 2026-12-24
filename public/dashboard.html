@@ -324,6 +324,7 @@ header{flex-wrap:wrap}
 .weekView .fold>summary>span{color:#493852}
 .weekView .fold>summary>strong{color:#4b3969;background:#ece5f4;padding:4px 7px;border-radius:8px}
 
+@media(min-width:820px){#cloud{display:none}}
 .activity{margin-top:16px}
 .activity .line{padding:9px 0;border-bottom:1px solid #ded7cd;font-size:14px}
 .activity .line span:last-child{text-align:right}
@@ -403,8 +404,17 @@ header{flex-wrap:wrap}
       }
       function readable(text){
   return String(text||"").replace(/(\d+) x (\d+)/gi,"$1 × $2")
-    .replace(/top load unchanged vs (\d{4}-\d\d-\d\d) \([\d.]+ kg\)/g,"Same top weight as $1")
+    .replace(/(Back Squat|Front Squat|Deadlift) · (\d+ × \d+) @ ([\d., ]+)kg/gi,(_,name,sets,kg)=>{
+      const weights=kg.split(",").map(Number);
+      return name[0].toUpperCase()+name.slice(1).toLowerCase()+" · "+sets+", reaching "+Math.max(...weights)+" kg"+(weights.length>1?" (sets at "+weights.join(", ")+" kg)":"");
+    })
+    .replace(/ · top load unchanged vs (\d{4}-\d\d-\d\d) \([\d.]+ kg\)/g,". Same top weight as $1")
     .replace(/\b\d{4}-\d\d-\d\d\b/g,k=>new Date(k+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}));
+}
+function modeLabel(x){
+  const n=x.confirmedDays||x.likelyDays;
+  return n? n+(x.confirmedDays?" ":" likely ")+x.name.split(" ")[0].toLowerCase()+(n===1?" day":" days")+
+    (x.confirmedDays&&x.likelyDays?" + "+x.likelyDays+" likely":""):x.name;
 }
 function frequency(x){
   if(x?.confirmedDays==null)return x?.status;
@@ -458,7 +468,7 @@ function showWeek(panel,w){
     const block=section(title,hint);
     for(const item of items){
       const label=items===w.conditioning?frequency(item):item.status;
-      row(block,item.name,label,items===w.conditioning&&item.detail?item.status+"\n"+item.detail:item.detail);
+      row(block,item.name,label,items===w.conditioning&&item.detail?item.detail:item.detail);
     }
     if(items===w.conditioning)for(const [day,metrics] of w.measurements||[])row(block,date(day),"WurQ",metrics);
     add(block,"small",note);
@@ -468,10 +478,10 @@ function showWeek(panel,w){
   group("Muscle coverage",hard.length?plural(hard.length,"group")+" trained hard":active(w.coverage).length?plural(active(w.coverage).length,"group")+" trained":"No recorded exposure",w.coverage,
     "Estimated demand, separate from effective sets. ≈ marks possible class movements.");
   const modes=active(w.conditioning);
-  group("Conditioning",modes.length?modes.map(x=>(x.confirmedDays||x.likelyDays||"")+(x.confirmedDays===0?" likely ":" ")+x.name.split(" ")[0].toLowerCase()+(x.confirmedDays&&x.likelyDays?" + "+x.likelyDays+" likely":"")).join(", "):"No recorded exposure",w.conditioning,
+  group("Conditioning",modes.length?modes.map(modeLabel).join(", "):"No recorded exposure",w.conditioning,
     "Elapsed time can include rest. Active time is shown separately when reported. Estimated class times are excluded.");
   group("CrossFit development",active(w.development).filter(x=>x.status!=="Class format").map(x=>x.name).slice(0,2).join(", ")||(active(w.development).length?"Likely exposure":"No recorded exposure"),w.development,
-    "Class format indicates possible exposure only. Attendance and scores do not establish Rx.");
+    "Likely exposure comes from class or benchmark details. Attendance and scores alone do not establish Rx.");
   const load=section("Training load & recovery",plural(l.trained.length,"training day"));
   for(const [key,xs] of [["Trained",l.trained],["Rest",l.rest],["Unrecorded",l.unknown]])row(load,key,xs.join(", ")||"None");
   row(load,"Longest run",plural(l.longest,"day"));

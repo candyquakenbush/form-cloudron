@@ -3737,9 +3737,20 @@ function projectSessions(day,workouts) {
   const sessions=[];
   for(const x of day.sessions){
     const ref=x.import_ref;
-    const remove=parts=>parts.filter(([label])=>!(x.movements||[]).some(m=>
-      (m.prescribed_name||m.name).toLowerCase()===label.toLowerCase() &&
-      (m.sets!=null||m.prescribed_name||m.successful_reps!=null||m.actual_kg)));
+    // Enrich a temporary projection only. A load correction must retain completed sets.
+    const moves=(x.movements||[]).map(m=>({...m}));
+    const remove=parts=>parts.filter(([label,value])=>{
+      const match=moves.find(m=>(m.prescribed_name||m.name).toLowerCase()===label.toLowerCase() &&
+        (m.sets!=null||m.prescribed_name||m.successful_reps!=null||m.actual_kg||m.failed_attempts!=null));
+      if(!match)return true;
+      if(parts.filter(([n])=>n.toLowerCase()===label.toLowerCase()).length>1){check=true;return true}
+      if(!match.prescribed_name){
+        const sets=Array.isArray(value)?value.filter(([,r])=>r>0).length:
+          Number(value.match(/^(\d{1,2})\s*[x×]\s*[1-9]/i)?.[1]);
+        if(sets&&!match.sets)match.sets=sets;
+      }
+      return false;
+    });
     if(ref?.startsWith("hevy:")){
       const match=workouts.filter(w=>"hevy:"+(w.id||w.title)===ref);
       if(match.length!==1){check=true;continue}
@@ -3752,7 +3763,7 @@ function projectSessions(day,workouts) {
     }else if(ref==="diary"){
       day={...day,note:"",performed:undefined,actual:""};
     }
-    sessions.push(x);
+    sessions.push({...x,movements:moves});
   }
   return {day:{...day,sessions,neon},workouts,check};
 }

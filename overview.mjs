@@ -307,9 +307,20 @@ function projectSessions(day,workouts) {
   const sessions=[];
   for(const x of day.sessions){
     const ref=x.import_ref;
-    const remove=parts=>parts.filter(([label])=>!(x.movements||[]).some(m=>
-      (m.prescribed_name||m.name).toLowerCase()===label.toLowerCase() &&
-      (m.sets!=null||m.prescribed_name||m.successful_reps!=null||m.actual_kg)));
+    // Enrich a temporary projection only. A load correction must retain completed sets.
+    const moves=(x.movements||[]).map(m=>({...m}));
+    const remove=parts=>parts.filter(([label,value])=>{
+      const match=moves.find(m=>(m.prescribed_name||m.name).toLowerCase()===label.toLowerCase() &&
+        (m.sets!=null||m.prescribed_name||m.successful_reps!=null||m.actual_kg||m.failed_attempts!=null));
+      if(!match)return true;
+      if(parts.filter(([n])=>n.toLowerCase()===label.toLowerCase()).length>1){check=true;return true}
+      if(!match.prescribed_name){
+        const sets=Array.isArray(value)?value.filter(([,r])=>r>0).length:
+          Number(value.match(/^(\d{1,2})\s*[x×]\s*[1-9]/i)?.[1]);
+        if(sets&&!match.sets)match.sets=sets;
+      }
+      return false;
+    });
     if(ref?.startsWith("hevy:")){
       const match=workouts.filter(w=>"hevy:"+(w.id||w.title)===ref);
       if(match.length!==1){check=true;continue}
@@ -322,7 +333,7 @@ function projectSessions(day,workouts) {
     }else if(ref==="diary"){
       day={...day,note:"",performed:undefined,actual:""};
     }
-    sessions.push(x);
+    sessions.push({...x,movements:moves});
   }
   return {day:{...day,sessions,neon},workouts,check};
 }
@@ -387,12 +398,14 @@ function analyseWeek(db, dates, today, index, state) {
     const sessions = [],
       seen = new Set(),
       byMode = new Map();
-    const board = (d.neon || []).filter(([, p]) =>
+    const board = (d.neon || []).filter(([title, p]) =>
+      d.sessions?.some(x=>x.import_ref==="neon:"+title)||
       p.some(([, s]) => s && !/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s))
     );
     const [primary,...separate] = (d.status==="Done" || d.classLogged ? d.note || "" : "").split(/^\s*Separate session:\s*/im);
-    const scaled = /\bscaled\b|not rx|instead of|substituted|replaced|swapped|dropped to|\(rx \d|, not \d/i.test(primary);
+    const scaled = d.sessions?.some(x=>x.import_ref&&["scaled","modified"].includes(x.standard)) || /\bscaled\b|not rx|instead of|substituted|replaced|swapped|dropped to|\(rx \d|, not \d/i.test(primary);
     const logged = d.status === "Done" || d.classLogged === true;
+    const suppressReport=!!d.sessions?.some(x=>x.import_ref&&x.movements?.length);
     const notes = logged
       ? [!d.performed && !d.classLogged && !board.length && !report && !separate.length && d.actual, primary]
           .filter(Boolean)
@@ -579,7 +592,7 @@ function analyseWeek(db, dates, today, index, state) {
           if (/^(?:dnf|failed|dns|did not start|skipped|0 reps?)$/i.test(score) || excluded.test(score)) continue;
           const wod = /\bwod\b/.test(t);
           if(demands.has(t)){
-            if(!correction?.movements?.length&&!/instead of|substitut|replaced|swapped/i.test(score))
+            if(!correction?.movements?.length&&!/instead of|substitut|replaced|swapped/i.test(score+" "+primary))
               namedDemand(s,name,!!result||!scaled&&/^rx$/i.test(score)&&!correction);
             const time=score.match(/^(\d+):([0-5]\d)\b/);
             s.mode=1;
@@ -633,7 +646,7 @@ function analyseWeek(db, dates, today, index, state) {
       });
       const hasMetcon = !!programme && engine.test(normal(programme));
       analyseLines(s,lines,"Diary");
-      analyseLines(s,parseLines(report).filter(x=>!lines.includes(x)),"WurQ");
+      if(!suppressReport)analyseLines(s,parseLines(report).filter(x=>!lines.includes(x)),"WurQ");
       if (scaled && classPlan) {
         incomplete.add(day);
         if (!byMode.size && mode(normal(classPlan.split(/programming notes|movement goals/i)[0]))===1)

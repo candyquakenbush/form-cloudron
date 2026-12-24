@@ -97,6 +97,12 @@ for(const ref of ["hevy:a","neon:Class","wurq","diary"]){
   assert.equal((await week()).sessions[0][1].length,1,ref);
   await assert.rejects(save(x),{status:409});
 }
+reset({}, {h:[{id:"a",date,title:"Gym",ex:[["Bench press",Array(4).fill([20,6])]]}]});
+assert.equal((await save({import_ref:"hevy:a",movements:[{name:"Bench press",actual_kg:[18]}]})).sets.groups[2].done,4);
+assert.equal(data.h[0].ex[0][1][0][0],20);
+reset({neon:[["Class",[["Karen","9:10 scaled"]]]]});
+await save({import_ref:"neon:Class",standard:"modified",movements:[{name:"Bike",prescribed_name:"wall balls"}]});
+assert.equal((await week()).rolling.areas[2].likelyDays,0);
 reset();
 await save({attendance:"confirmed",standard:"scaled"});
 assert.equal((await week()).rolling.heavyDays,0);

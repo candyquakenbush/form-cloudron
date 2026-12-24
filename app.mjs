@@ -499,9 +499,11 @@ function changeSession(db,d,k,a,refs,fail){
       if(!m.name&&!m.prescribed_name || m.linked_reps>m.successful_reps || m.largest_unbroken>m.successful_reps ||
          m.linked_reps>m.largest_unbroken)fail();
     }
+    if(a.distinct_session!=null&&typeof a.distinct_session!=="boolean")fail();
     const ref=x.import_ref;
     if(ref && (!refs.includes(ref)||sessions.some(s=>s!==old&&s.import_ref===ref)))fail(409);
-    if(old&&old.import_ref!==ref)fail(409);
+    if(old?.import_ref&&old.import_ref!==ref)fail(409);
+    if(!old&&ref==="wurq"&&refs.some(r=>r!=="wurq"))fail(409);
     if(!old&&!ref&&(sessions.length||refs.length||d.neon?.length)&&a.distinct_session!==true)fail(409);
     if(!old&&sessions.length>=20)fail();
     const entry={...x,id:old?.id||crypto.randomUUID(),note:a.note??old?.note};
@@ -612,6 +614,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
     if(a.session!=null||a.session_id!=null){
       const ix=training();
       const session_id=changeSession(db,d,k,a,importRefs(d,ix.hevy.get(k)||[],ix.wurq.has(k)),fail);
+      if(a.action!=="bin"&&a.session?.import_ref&&reviewedDay(d,ix.hevy.get(k)||[]).check)fail(409);
       const {tag}=await store.write(db,record.tag);
       return {date:k,revision:tag,action:a.action,session_id,training:history(k,k),sets:setSnapshot(db,k,now,ix)};
     }
