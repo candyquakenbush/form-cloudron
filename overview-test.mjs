@@ -190,3 +190,16 @@ assert.doesNotMatch((await check({[sun]:cls})).conditioning[1].status,/16 min/);
 assert.equal((await check({[sun]:{...cls,note:"Scaled"}})).development[3].status,"No record");
 for(const [note,status] of [["AMRAP DB snatch 15 kg","Lighter conditioning"],["AMRAP DB snatch","Unknown load conditioning"],["AMRAP DB snatch 22.5 kg","In conditioning"],["AMRAP incline dumbbell press 24 kg","No record"]])
   assert.equal((await check({[sun]:done(note)})).development[1].status,status);
+v=await check({"2025-03-29":done("Back squat 4 x 4 RPE 9"),[sun]:done("Front squat 4 x 4 RPE 9"),[mon]:done("AMRAP 10"),[tue]:done("AMRAP")});
+assert.equal(v.load.longest,4);
+assert.equal(v.load.clashes.length,1);
+assert.match(v.conditioning[1].status,/10 min · 1 unknown/);
+assert.equal(v.rolling.end,sun);
+assert.equal(v.rolling.start,"2025-03-03");
+assert.equal(v.rolling.weeks[0].start,"2025-03-23");
+assert.equal(v.rolling.trainingDays,2);
+assert.equal(v.rolling.mixedDays,0);
+v=await check({[sat]:done("6 BMU singles")},{},sat,sat);
+assert.equal(v.rolling.weeks[0].start,sun);
+assert.equal(v.rolling.areas[3].days,1);
+assert.equal(v.rolling.areas[3].comparison,null);
