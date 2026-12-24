@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import { diaryTool } from "./app.mjs";
+const sun = "2025-03-30",
+  mon = "2025-03-31",
+  tue = "2025-04-01",
+  wed = "2025-04-02",
+  thu = "2025-04-03",
+  sat = "2025-04-05";
+const neon = (...pairs) => ({ neon: [["CrossFit", pairs]] });
+const done = (note) => ({ status: "Done", note });
+async function check(days, extra = {}, date = sun, now = thu) {
+  const db = {
+    days,
+    h: [],
+    wu: [],
+    chat: ["excluded"],
+    profile: "excluded",
+    weights: {},
+    targets: [2300, 2100, 140],
+    ...extra,
+  };
+  const orig = structuredClone(db);
+  let reads = 0;
+  const store = {
+    read: async () => {
+      reads++;
+      return { tag: "x", data: db };
+    },
+  };
+  const view = await diaryTool(store, "fitness_dashboard", { date }, now);
+  assert.equal(reads, 1);
+  assert.deepEqual(
+    view.week,
+    await diaryTool(store, "weekly_sets", { date }, now),
+  );
+  assert.deepEqual(db, orig);
+  assert(!JSON.stringify(view.trainingWeek).includes("excluded"));
+  assert.equal(
+    (await diaryTool(store, "basic_dashboard", { date }, now)).trainingWeek,
+    undefined,
+  );
+  return view.trainingWeek;
+}
+const no = (rows) => rows.every((x) => x.status === "No record");
+let v = await check(
+  {
+    [sun]: { status: "Class" },
+    [mon]: { status: "Rest" },
+    [sat]: done("Deadlift 3 x 5"),
+  },
+  { wods: { [sun]: { text: "AMRAP 15, thrusters, 22.5 kg dumbbells" } } },
+);
+assert(no(v.coverage) && no(v.development) && no(v.conditioning));
+assert.deepEqual(v.load.rest, ["Mon"]);
+assert.equal(v.load.unknown.length, 4);
+assert.equal(v.load.trained.length, 0);
+const cls = {
+  status: "Done",
+  classLogged: true,
+  performed: {
+    text: "AMRAP 16\n10 thrusters\n5 bar muscle-ups\nPROGRAMMING NOTES\nRPE 9\nRX: DB 22.5 kg",
+  },
+};
+v = await check({ [mon]: cls });
+assert.equal(v.development[1].status, "No record");
+assert.equal(v.development[3].status, "Class format");
+assert.equal(v.load.demanding.length, 0);
+assert.match(v.conditioning[1].status, /16 min/);
+const hevy = {
+  date: sun,
+  title: "Gym",
+  id: "one",
+  ex: [["Back Squat", Array(5).fill([50, 5])]],
+};
+v = await check(
+  {
+    [sun]: neon(["WOD", "9:25"]),
+    [mon]: neon(["Front Squat", "4 x 4 @ 65kg"]),
+  },
+  {
+    h: [hevy, hevy],
+    wu: [{ date: sun, text: "AMRAP · 12:32 · 5 rounds · rest 3:20" }],
+  },
+);
+assert.deepEqual(v.load.trained, ["Sun", "Mon"]);
+assert.equal(v.load.longest, 2);
+assert.equal(v.load.clashes.length, 1);
+assert.equal(v.load.demanding.length, 2);
+assert.match(v.conditioning[1].status, /1 day · ≈13 min/);
+assert.equal(v.conditioning[2].status, "No record");
+v = await check({
+  [sun]: done("30 min easy bike"),
+  [mon]: done("All-out sprints 8 x 20 sec RPE 9"),
+  [tue]: done(
+    "AMRAP 12: 22.5 kg dumbbell snatch, wall balls; 2 linked bar muscle-ups",
+  ),
+  [wed]: done("Skipped deadlifts. Plan 3 sets front squats tomorrow."),
+});
+assert.match(v.conditioning[0].status, /30 min/);
+assert.match(v.conditioning[2].status, /1 day/);
+assert.match(v.development[1].detail, /conditioning/);
+assert.match(v.development[3].detail, /linked/);
+assert.equal(v.development[4].status, "No record");
+assert.equal(v.development[0].status, "No record");
+v = await check({
+  "2025-03-01": neon(["Back Squat", "4 x 4 @ 60kg"], ["Karen", "8:15 Rx"]),
+  "2025-03-05": neon(["Back Squat", "1 x 1 @ 105kg"], ["Karen", "8:05 scaled"]),
+  [sun]: neon(
+    ["Back Squat", "4 x 4 @ 60,60,65,65kg"],
+    ["Karen", "8:10 Rx"],
+    ["Snatch", "1 x 1 @ 40kg"],
+  ),
+});
+assert.match(v.development[0].detail, /\+5 kg vs 2025-03-01/);
+assert.match(v.development[2].detail, /5 s faster/);
+assert.match(v.development[4].detail, /40kg/);
+v = await check({
+  [sun]: neon(["WOD", "8:10"]),
+  [tue]: done("60 min class; EMOM 8"),
+});
+assert.equal(v.load.longest, 1);
+assert.doesNotMatch(v.conditioning[1].status, /60/);
+console.log("Training overview tests passed");
+v = await check({
+  [sun]: done("AMRAP 10, dumbbells at 15 kg then barbell 50 kg"),
+});
+assert.equal(v.development[1].status, "No record");
+v = await check({
+  [sun]: done("Practised 3 bar muscle-up singles"),
+  [mon]: done("Skipped bar muscle-ups"),
+});
+assert.equal(v.development[3].status, "Recorded");
+assert.doesNotMatch(v.development[3].detail, /Skipped/);
+v = await check({ [sun]: neon(["CrossFit", "(Deleted workout)"]) });
+assert.equal(v.load.trained.length, 0);
+v = await check(
+  { [sun]: neon(["WOD", "5 + 3"]), [mon]: { status: "Gym" } },
+  { wu: [{ date: sun, text: "AMRAP · 14:38 · rest 01:20" }] },
+);
+assert.equal(v.load.trained.length, 1);
+assert.match(v.conditioning[1].status, /1 day · ≈15 min/);
+v = await check(
+  {},
+  {
+    h: [
+      {
+        ...hevy,
+        ex: [
+          [
+            "Incline Press (Dumbbell)",
+            [
+              [22.5, 8],
+              [22.5, 9],
+            ],
+          ],
+        ],
+      },
+      {
+        ...hevy,
+        date: "2025-03-01",
+        ex: [
+          [
+            "Incline Press (Dumbbell)",
+            [
+              [22.5, 7],
+              [22.5, 7],
+            ],
+          ],
+        ],
+      },
+    ],
+  },
+);
+assert.equal(v.development[1].status, "Load only");
+assert.match(v.development[1].detail, /17 total reps vs 14/);
+console.log(
+  "Dumbbell context, same-load reps, WurQ overlap, deleted results and skipped skills passed",
+);
+v = await check({
+  "2025-03-01": done("2 linked bar muscle-ups"),
+  "2025-03-20": done("Tried but failed 5 linked BMUs"),
+  [sun]: done("3 bar muscle-ups in a row. Clean singles on the bar."),
+});
+assert.match(v.development[3].detail, /3 linked vs 2 on 2025-03-01/);
+assert.equal(v.development[4].status, "No record");
+v = await check({ [sun]: done("AMRAP 45 seconds. 6 BMU singles") });
+assert.doesNotMatch(v.conditioning[1].status, /45 min/);
+assert.doesNotMatch(v.development[3].detail, /linked vs/);

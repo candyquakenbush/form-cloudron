@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { timingSafeEqual, createHash, createHmac } from "node:crypto";
+import { weeklyOverview } from "./overview.mjs";
 import { fetchHevy } from "./hevy.mjs";
 import { handler, calculateMeal } from "./api.mjs";
 
@@ -558,7 +559,11 @@ export async function diaryTool(store,name,a,now=london(),feed){
     const sets=setSnapshot(db,k,now,training());
     const end=k>now?now:k;
     if(name==="coach_brief")return {...profile(record.tag),sets,programme,recent:history(shift(end,-6),end)};
-    overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end)};
+    const trainingWeek = weeklyOverview(db,dates,now,sets,training());
+    overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end),
+      trainingWeek:compact ? {summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
+        development:trainingWeek.development,conditioning:trainingWeek.conditioning,
+        coverage:trainingWeek.coverage.map(({name,status})=>({name,status}))} : trainingWeek};
   }
   const day=db.days[k]||{meals:[]},meals=day.meals||[];
   let revision=record.tag;

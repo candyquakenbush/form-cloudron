@@ -223,6 +223,85 @@
     button {
       min-height: 44px;
     }
+    .weekView {
+      margin-top: 22px;
+      padding-top: 6px;
+      border-top: 2px solid #302a47;
+    }
+    .weekView h2 {
+      font-size: clamp(21px, 5vw, 24px);
+      line-height: 1.15;
+      margin-bottom: 14px;
+    }
+    .weekView h3 {
+      font: bold 19px Georgia;
+      margin: 21px 0 5px;
+    }
+    .weekView .weekBrief {
+      padding: 14px;
+      background: #ede6f9;
+      border-radius: 16px;
+      font-size: 15px;
+    }
+    .weekBrief strong {
+      display: block;
+      margin: 10px 0 3px;
+      color: #50366d;
+    }
+    .weekBrief p + p {
+      margin-top: 5px;
+    }
+    .weekView .split,
+    .weekView details summary:has(strong) {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 500;
+      padding: 10px 0;
+      min-height: 42px;
+    }
+    .weekView .split {
+      border-bottom: 1px solid #ded7cd;
+    }
+    .weekView .split strong,
+    .weekView summary strong {
+      text-align: right;
+      max-width: 58%;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .weekView .split strong {
+      color: #655d73;
+    }
+    .weekView summary strong {
+      color: #563587;
+    }
+    .weekView summary strong:after {
+      content: " ＋";
+    }
+    .weekView details[open] summary strong:after {
+      content: " −";
+    }
+    .weekView summary:has(strong)::-webkit-details-marker {
+      display: none;
+    }
+    .weekView small,
+    .weekView .fine {
+      display: block;
+      margin-top: 8px;
+      font-size: 13px;
+      color: #655d73;
+    }
+    .weekView details p {
+      font-size: 14px;
+      white-space: pre-line;
+      line-height: 1.55;
+    }
+    .weekView details summary {
+      font-size: 14px;
+    }
   </style>
   <body class="full">
     <main>
@@ -282,6 +361,84 @@
         add(el, "summary", title);
         add(el, "p", body);
         el.open = open;
+      }
+      function showWeek(panel, w) {
+        if (!w) return;
+        const box = add(panel, "section", "", "weekView");
+        add(box, "h2", "Weekly Training Overview");
+        const l = w.load;
+        const line = (el, a, b) => {
+          const row = add(el, "div", "", "split");
+          add(row, "span", a);
+          add(row, "strong", b);
+          return row;
+        };
+        const count = (xs) =>
+          xs.length + " " + (xs.length === 1 ? "day" : "days");
+        const head = add(box, "div", "", "weekBrief");
+        add(head, "p", w.summary.join(" "));
+        if (w.priorities.length) {
+          add(head, "strong", "Next week");
+          for (const p of w.priorities) add(head, "p", p);
+        }
+        function group(title, rows) {
+          add(box, "h3", title);
+          for (const r of rows) {
+            if (!r.detail) {
+              line(box, r.name, r.status);
+              continue;
+            }
+            const d = add(box, "details"),
+              s = add(d, "summary");
+            add(s, "span", r.name);
+            add(s, "strong", r.status);
+            add(d, "p", r.detail);
+          }
+        }
+        group("CrossFit Rx progress", w.development);
+        add(
+          box,
+          "small",
+          "Tap a recorded area for results. Class format shows possible exposure only.",
+        );
+        group("Muscle coverage · estimated", w.coverage);
+        group("Conditioning", w.conditioning);
+        add(
+          box,
+          "small",
+          "Days per format. ≈ marks approximate block time, including rests. * Some times unknown.",
+        );
+        add(box, "h3", "Training load & recovery");
+        const days = (name, xs) =>
+          line(
+            box,
+            name,
+            xs.length ? count(xs) + " · " + xs.join(", ") : "0 days",
+          );
+        days("Trained", l.trained);
+        days("Marked rest", l.rest);
+        if (l.unknown.length) days("Unconfirmed", l.unknown);
+        line(
+          box,
+          "Longest run",
+          l.longest + " " + (l.longest === 1 ? "day" : "days"),
+        );
+        if (l.demanding.length)
+          detail(
+            box,
+            "Likely demanding · " + l.demanding.length,
+            l.demanding.join("\n"),
+          );
+        else add(box, "small", "No clearly demanding sessions identified.");
+        if (l.incomplete.length)
+          add(box, "p", "Partial details · " + l.incomplete.join(", "), "fine");
+        for (const c of l.clashes)
+          if (!w.summary.includes(c)) add(box, "p", c, "fine");
+        detail(
+          box,
+          "How to read this week",
+          "Only completed logs count. Blank days are unknown. WurQ supports the same day’s log. A logged class format can suggest movements or time, never Rx loads.\n\nCoverage is separate from hypertrophy sets. Light, moderate and hard describe estimated weekly exposure, not soreness. Three and six working sets are guides. Brief mentions and class movements carry less weight.\n\nDemand flags reflect reported hard effort, high lifting volume or substantial loaded sets. Overlap is a prompt to check recovery.\n\nComparisons use earlier weeks, matching exercises and rep schemes, equal dumbbell weights and set counts, or the same named Rx benchmark. Generic WOD scores are never compared.",
+        );
       }
       function show() {
         const { day, week, recent, classes } = data,
@@ -395,6 +552,7 @@
               "Review " + week.review.map(date).join(", "),
               "note",
             );
+          showWeek(panel, data.trainingWeek);
         } else if (selected === "Training") {
           if (!recent?.length)
             add(panel, "p", "No training recorded this week.", "note");
