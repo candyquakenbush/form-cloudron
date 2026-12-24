@@ -193,11 +193,20 @@ function linkedRun(text) {
 function bmuStats(text, context) {
   const t = normal(text);
   if (!bmu.test(t) || excluded.test(t)) return {};
+  if (/assisted|banded|jumping|goal|aim|trying/.test(t)) return {};
+  // A set count does not establish that the repetitions were unbroken.
+  const sets = t.match(/^(?:bar muscle ?ups?|bmus?)\s*(?:[·:]\s*)?(\d{1,2})\s*[×x]\s*(\d{1,2})\b/) ||
+    t.match(/\b(\d{1,2})\s*[×x]\s*(\d{1,2})\s+(?:bar muscle ?ups?|bmus?)\b/);
+  if (sets && !/attempt|fail|miss|kg|lb/.test(t) && +sets[1] && +sets[2])
+    return {successes:+sets[1]*+sets[2], ...(context ? {inConditioning:true} : {})};
   const attempts = Number(
     t.match(/\b(\d+) (?:failed )?(?:(?:bar muscle ?ups?|bmus?) )?attempts?/)?.[1],
   );
-  if (/attempt|fail|miss|assisted|banded|jumping/.test(t))
-    return attempts ? { attempts } : {};
+  if (/attempt|fail|miss/.test(t)) {
+    const successes=Number(t.match(/\b(\d+) (?:successful|successes)\b/)?.[1]);
+    return {...(attempts ? {attempts} : {}), ...(successes && (!attempts || successes<=attempts) ?
+      {successes,...(context ? {inConditioning:true} : {})} : {})};
+  }
   const linked = Number(
     t.match(/\b(?:including|with|and)\s+(\d+)\s+(?:linked|consecutive|unbroken)\b/)?.[1],
   );
@@ -216,7 +225,7 @@ function bmuStats(text, context) {
     t.match(/\b(\d+) (?:bar muscle ?ups?|bmus?)\b/)?.[1],
   );
   const best = repeated ? +repeated[2] : run?.value || (singles ? 1 : 0);
-  const successes = explicit ||
+  const successes = explicit || (/\bincluding\b/.test(t) && generic) ||
     (repeated ? +repeated[1] * +repeated[2] : (singles || 0) + (run?.value || 0)) ||
     generic;
   return {
@@ -273,6 +282,11 @@ function compare(now, prev) {
 // Resolve corrections at read time so a later sync or undo preserves the import.
 // Only one exact movement match can be corrected. Ambiguous imports stay intact.
 export function reviewedDay(day, workouts) {
+  // Ignore exact import replays in projections only. Preserve all raw records.
+  if (day.neon?.length>1) {
+    const unique=new Map(day.neon.map(session=>[JSON.stringify(session),session]));
+    if (unique.size<day.neon.length) day={...day,neon:[...unique.values()]};
+  }
   const note = day.note || "";
   if (!/^Correct /mi.test(note)) return {day,workouts};
   let neon = day.neon || [], check = false;
@@ -323,7 +337,7 @@ function analyseWeek(db, dates, today, index, state) {
       seen = new Set(),
       byMode = new Map();
     const board = (d.neon || []).filter(([, p]) =>
-      p.some(([, s]) => s && !/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s)),
+      p.some(([, s]) => s && !/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s))
     );
     const [primary,...separate] = (d.status==="Done" || d.classLogged ? d.note || "" : "").split(/^\s*Separate session:\s*/im);
     const scaled = /\bscaled\b|not rx|instead of|substituted|replaced|swapped/i.test(primary);

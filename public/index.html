@@ -3729,6 +3729,11 @@
 // Resolve corrections at read time so a later sync or undo preserves the import.
 // Only one exact movement match can be corrected. Ambiguous imports stay intact.
 function reviewedDay(day, workouts) {
+  // Ignore exact import replays in projections only. Preserve all raw records.
+  if (day.neon?.length>1) {
+    const unique=new Map(day.neon.map(session=>[JSON.stringify(session),session]));
+    if (unique.size<day.neon.length) day={...day,neon:[...unique.values()]};
+  }
   const note = day.note || "";
   if (!/^Correct /mi.test(note)) return {day,workouts};
   let neon = day.neon || [], check = false;

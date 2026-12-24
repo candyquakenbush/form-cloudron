@@ -235,6 +235,18 @@ v=await check({[sun]:done("6 BMU singles"),[mon]:done("6 unbroken BMUs"),[tue]:d
 assert.deepEqual(v.gymnastics.map(x=>x.best),[1,6,undefined]);
 assert.equal(v.gymnastics[2].attempts,5);
 assert.equal(v.gymnastics[2].successes,undefined);
+v=await check({[sun]:neon(["Bar Muscle-up","4 x 2"]),[mon]:done("5 BMU attempts, 2 successful"),[tue]:done("6 BMUs including 2 linked")});
+assert.deepEqual(v.gymnastics.map(x=>x.successes),[8,2,6]);
+assert.deepEqual(v.gymnastics.map(x=>x.best),[undefined,undefined,2]);
+assert.equal(v.gymnastics[1].attempts,5);
+{
+ const replay=["Gym",[["Bench press","3 x 5 @ 40kg"]]];
+ const data={days:{[sun]:{neon:[replay,replay]}},h:[],wu:[],targets:[2000,1800,100]};
+ const d=await diaryTool({read:async()=>({data})},"fitness_dashboard",{date:sun},thu);
+ assert.equal(d.week.groups[2].done,3);
+ assert.equal(d.trainingWeek.coverage[2].status,"Moderate");
+ assert.equal(d.recent[0].neon_results.length,2);
+}
 v=await check({
   [sun]:done("3 singles and 2 linked BMUs"),
   [mon]:done("6 successful BMUs, including 2 linked"),

@@ -437,15 +437,16 @@ header{flex-wrap:wrap}
   if(!r)return;
   add(box,"h3","Last four weeks");
   add(box,"p",r.highlights.join(" "),"insight");
+  const dated=k=>date(k)+" "+k.slice(0,4);
   const past=section("Training history",plural(r.trainingDays,"day"));
   add(past,"small",date(r.start)+" – "+date(r.end)+" · "+r.unknown+" unrecorded days. Counts are recorded days unless labelled.");
   row(past,"Demanding sessions",r.demanding+" vs "+r.previousDemanding+" previously");
   row(past,"Possible overlaps",String(r.overlaps));
   row(past,"Mixed conditioning",plural(r.mixedDays,"day"));
-  row(past,"Heavy DB conditioning",plural(r.heavyDays,"day"),r.lastHeavy?"Last confirmed · "+date(r.lastHeavy):"No recent record");
+  row(past,"Heavy DB conditioning",plural(r.heavyDays,"day"),r.lastHeavy?"Last confirmed · "+dated(r.lastHeavy):"No recent record");
   for(const a of r.areas)row(past,a.name,plural(a.days,"day"),[
     "Previous 28 days · "+a.previousDays+" recorded",
-    a.last?date(a.last)+" · "+a.evidence:"No confirmed exposure in the review period.",
+    a.last?dated(a.last)+" · "+a.evidence:"No confirmed exposure in the review period.",
     a.comparison||"Insufficient comparable results."
   ].join("\n"));
   add(past,"h3","Last four completed weeks");
@@ -587,7 +588,7 @@ function show() {
             }
             for (let [type, parts] of r.neon_results || []) {
               titles.push(type === "-" ? "CrossFit" : type);
-              for (let [m, s] of parts) lines.push(m + " · " + s);
+              for (let [m, s] of parts) lines.push("Neon result · "+m+" · "+s);
             }
             if (r.workout) titles.push(r.workout);
             if (r.wurq_report) lines.push("WurQ · " + r.wurq_report);
@@ -596,7 +597,7 @@ function show() {
               date(r.date) +
                 " · " +
                 ([...new Set(titles)].join(" / ") || "Session"),
-              [r.training_note, ...lines, r.completed_programme]
+              [r.training_note, ...lines,r.completed_programme && "Class plan · prescribed only"+String.fromCharCode(10)+r.completed_programme]
                 .filter(Boolean)
                 .join("\\n") || "No further detail.",
               r.date === day.date,
