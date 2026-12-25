@@ -231,6 +231,10 @@ export function createApp(env, store, feed, remote = fetch) {
             throw Object.assign(Error("Changes detected on another device."), {
               status: 409,
             });
+          // Older diary clients predate weekly plans. Only a plan operation
+          // can remove a week by archiving it.
+          if(existing?.data?.trainingPlans && data && !data.trainingPlans)
+            data.trainingPlans=existing.data.trainingPlans;
           return store.write(data, tag);
         });
         queue = pending.catch(() => {});
@@ -597,7 +601,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
       if(!sessions&&!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
       const view=completed(d,byDay.get(date)||[],wurq,db.wods?.[date]||published?.[date]);
       if (compact) return [{date,hevy,completed:view.completed.map(({title})=>({title})),issues:view.issues,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
-        sessions:sessions?.map(({id,type,standard,benchmark,note})=>({id,type,standard,benchmark,note})),workout:d.actual,note:d.note,hasWurQ:!!wurq}];
+        sessions:sessions?.map(({id,type,standard,benchmark,note})=>({id,type,standard,benchmark,note})),workout:d.actual,note:view.training_note,hasWurQ:!!wurq}];
       return [{date,hevy,sessions,import_refs:importRefs(d,byDay.get(date)||[],wurq),neon_results:d.neon||[],class_logged:!!d.classLogged,
         completed_programme:d.performed?.text,...view,original_note:name==="training_history"&&view.training_note!==d.note?d.note:undefined,workout:d.actual,wurq_report:wurq}];
     });
@@ -686,8 +690,9 @@ export async function diaryTool(store,name,a,now=london(),feed){
     const weekEnd=dates[6]<now?dates[6]:now;
 
     const trainingWeek = weeklyOverview(db,dates,now,sets,training(),end,shift,d=>setSnapshot(db,d,now,training()),store.readView ? record.tag : undefined);
-    const recent=history(sets.start,weekEnd);
-    recommend(classes,plan,sets,trainingWeek,now,recent);
+    const latest=name==="coach_brief"?history(shift(end,-6),end):null;
+    const recent=latest&&end===weekEnd?latest.filter(r=>r.date>=sets.start):history(sets.start,weekEnd);
+    recommend(classes,plan,sets,trainingWeek,now,recent,[db.profile,...(db.pauseMemory?[]:db.notes||[])].join(" "));
     if(name==="neon_week")return programme;
     const weight=weightTrend(db,end,shift,name==="fitness_dashboard"&&!compact);
     if(name==="coach_brief"){
@@ -697,7 +702,6 @@ export async function diaryTool(store,name,a,now=london(),feed){
         const c=db.wods?.[date]||published?.[date];
         return c?[{date,title:describe(c)}]:[];
       });
-      const latest=history(shift(end,-6),end);
       const periods=[0,7].map(offset=>{
         const dates=Array.from({length:7},(_,i)=>shift(end,-offset-i));
         const logged=dates.filter(d=>db.days[d]?.meals?.length);

@@ -45,3 +45,20 @@ changes. It is separate from the dashboard request.
 The server checks stored revisions before reusing a decoded read-only snapshot.
 Edits always use a separate copy and the existing transaction checks. No storage
 migration or change of encryption keys is required.
+
+### Weekly plans
+
+A coaching link can read agreed plans. In ChatGPT settings, enable weekly
+planning separately to allow edits. Disconnecting or switching off coaching
+revokes editing. Pausing memory hides plans and blocks changes.
+
+Read weekly_plan for the selected London date. Use change_plan only after
+agreement, with the returned revision and stable activity IDs. Save merges
+fields, remove lists IDs, and archive and restore affect one Sunday week.
+A programme change is flagged until explicitly reviewed. Plan entries never
+enter session, nutrition or set calculations. Provisional suggestions run
+at read time and are never stored.
+
+For the reconciled account use completed in each training date. Original
+imports and notes remain available through training_history. Weight means
+use measured seven-day blocks with equal weight per sampled block.

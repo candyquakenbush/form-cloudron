@@ -20,8 +20,8 @@ export function describe(c){
   if(/teams? of|in teams|partner/i.test(t))return /run\b/i.test(t)?"Team conditioning & running":"Team conditioning";
   if(names.length&&/strength|back squat|deadlift/i.test(t)&&/amrap/i.test(t))
     return first(names[0])+" & "+(/dumbbell|\bdb\b/i.test(t)?"DB ":"")+"AMRAP";
-  if(names.includes("DB snatches"))names.splice(names.indexOf("snatches"),1);
-  if(names.includes("clean & jerk"))names.splice(names.indexOf("clean & jerk")+1,2);
+  if(names.includes("DB snatches")&&names.includes("snatches"))names.splice(names.indexOf("snatches"),1);
+  if(names.includes("clean & jerk"))for(const n of ["cleans","jerks"])if(names.includes(n))names.splice(names.indexOf(n),1);
   const list=names.slice(0,3);
   if(list.length)return first(list.length>1?list.slice(0,-1).join(", ")+" & "+list.at(-1):list[0]);
   return c.title&&!generic.test(c.title)?c.title:/amrap/i.test(t)?"AMRAP conditioning":c.type||c.title||"Class";
@@ -33,6 +33,13 @@ const cleanNote=(note,scored,load)=>String(note||"")
   .map(x=>load?x.replace(/exact changes and loads unknown/i,"Exact changes unconfirmed")
     .replace(/^(?:loads? unknown|no load reported)\.?$/i,""):x).filter(Boolean).join("\n");
 const validScore=([,s])=>s&&!/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s);
+function gymTitle(h){
+  if(h.title&&!generic.test(h.title)&&!/^weekend|^(?:morning|evening|afternoon|night|lunch)(?: workout)?$/i.test(h.title))return h.title;
+  const names=h.ex.map(([n])=>n).join(" ");
+  const top=/bench|pull.?up|pulldown|fly|lateral raise|chin.?up/i.test(names);
+  if(top&&/hip thrust|glute/i.test(names))return "Upper body & glutes";
+  return h.ex.slice(0,2).map(([n])=>n.split(" (")[0]).join(" & ")||"Gym";
+}
 function structured(x){
   const moves=(x.movements||[]).map(m=>[m.name||m.prescribed_name,
     m.actual_kg?.length&&m.actual_kg.join(", ")+" kg",m.sets&&m.sets+(m.reps?" × "+m.reps:" sets"),
@@ -55,13 +62,13 @@ export function completed(day,hevy,report,programme){
     used.add(id);
     const x=linked("hevy:"+(h.id||h.title));
     if(x?.attendance==="absent")continue;
-    const title=h.title&&!generic.test(h.title)?h.title:h.ex.slice(0,2).map(([n])=>n).join(" & ")||"Gym";
+    const title=gymTitle(h);
     sessions.push({title:"Hevy · "+title,original:h.title,
       results:[...h.ex.map(([name,sets])=>name+" · "+sets.map(([kg,n])=>(kg==null?"":kg+" kg × ")+(n??"–")).join(", ")),...structured(x||{})]});
   }
   const [primary,...extra]=(d.note||"").split(/^\s*Separate session:\s*/im);
   const diary=linked("diary");
-  const classLog=d.classLogged||d.performed||day.classLogged&&diary;
+  const classLog=d.classLogged||d.performed||day.classLogged&&diary||/attended (?:neon|class|crossfit)/i.test(primary);
   const groups=(d.neon||[]).filter(([t,p])=>p.some(validScore)||linked("neon:"+t));
   const confirmed=day.status==="Done"||day.classLogged||diary?.attendance==="confirmed";
   const board=groups.length?groups:classLog&&confirmed?[["CrossFit",[]]]:[];
@@ -70,12 +77,16 @@ export function completed(day,hevy,report,programme){
     const overlay=linked("neon:"+type), x=overlay||(!i&&diary);
     if(x?.attendance==="absent")continue;
     const rows=parts.filter(validScore),score=rows.map(([,v])=>v).join(" ");
-    const source=!i&&classLog?primary:"";
+    const source=!i&&(classLog||/attended (?:neon|class|crossfit)/i.test(primary))?primary:"";
     const manual=source.match(/(?:score|scored|correction)\s*[:·-]?\s*(\d+\s*\+\s*\d+)/i);
     const imported=score.match(/(\d+)\s*\+\s*(\d+)/);
     const conflict=manual&&imported&&manual[1].replace(/\s/g,"")!==imported[0].replace(/\s/g,"");
     if(conflict&&!/correct|actually/i.test(source)&&x?.rounds==null)issues.push("Diary and WodBoard scores differ. Confirm the rounds and reps.");
     const explicit=x?.rounds!=null||conflict&&/correct|actually/i.test(source);
+    const manualKg=source.match(/(?:correct(?:ed|ion)?|actually|used|load)\s*[:·-]?\s*([\d.]+)\s*kg/i);
+    const importedKg=score.match(/[-–]\s*([\d.]+)\s*kg/i);
+    const override=manualKg&&importedKg&&+manualKg[1]!==+importedKg[1];
+    if(override&&!/correct|actually/i.test(source))issues.push("Diary and WodBoard loads differ. Confirm which movement each load describes.");
     const clean=cleanNote(source,!!rows.length,/\d\s*kg/i.test(score));
     if(source)note=clean;
     const original=day.actual||day.performed?.title||type;
@@ -83,6 +94,7 @@ export function completed(day,hevy,report,programme){
     const label=x?.benchmark||describe({title:original,text,type});
     const name=type==="-"?"CrossFit":type;
     const results=rows.map(([m,v])=>{
+      if(override&&/correct|actually/i.test(source))v=v.replace(/\s*[-–]\s*[\d.]+\s*kg$/i,"");
       if(explicit&&/^\d+\s*\+/.test(v))return v.match(/[-–]\s*([\d.]+)\s*kg$/i)?.[1]?
         "Reported load · "+v.match(/[-–]\s*([\d.]+)\s*kg$/i)[1]+" kg":"";
       return (m==="WOD"?"Score":m)+" · "+formatScore(v);
@@ -91,7 +103,7 @@ export function completed(day,hevy,report,programme){
       results:[...structured(x||{}),...results,clean].filter(Boolean),class:true});
   }
   if(confirmed&&!classLog&&diary?.attendance!=="absent"&&(!sessions.length||diary||day.actual&&
-      !/^(?:wurq|hevy|neon|crossfit|wod)$/i.test(day.actual)&&!hevy.some(h=>h.title===day.actual))){
+      !/^(?:wurq|hevy|neon|crossfit|wod|supplement)$/i.test(day.actual)&&!hevy.some(h=>h.title===day.actual))){
     sessions.push({title:diary?.benchmark||diary?.type||d.actual||"Training",original:day.actual,
       results:[primary,...structured(diary||{})].filter(Boolean)});
   }else if(!classLog&&primary&&confirmed&&sessions.length)sessions[0].results.push(primary);
@@ -104,7 +116,15 @@ export function completed(day,hevy,report,programme){
     if(!sessions.length)sessions.push({title:wearable?.type||"WurQ",results:structured(wearable||{})});
     (sessions.find(x=>x.class)||sessions[0]).wearable=true;
   }
-  return {completed:sessions,issues:issues.length?issues:undefined,training_note:note||undefined};
+  const loads=[];
+  if(confirmed&&!d.sessions?.some(x=>x.movements?.length)){
+    for(const line of primary.split(/[\n;]/)){
+      if(!/(?:dumbbell|\bdb)s?\b/i.test(line)||/\bor\b|maybe|possibly|then|started|halfway|not |never/i.test(line))continue;
+      const match=line.match(/(\d+(?:\.\d+)?)\s*kg[, ]+(?:(?:scaled(?: down)?|reduced|lowered) to|used|actual[: ]*)\s*(\d+(?:\.\d+)?)\s*kg/i);
+      if(match)loads.push({referenced_kg:+match[1],actual_kg:+match[2]});
+    }
+  }
+  return {completed:sessions,reported_loads:loads.length?loads:undefined,issues:issues.length?issues:undefined,training_note:note||undefined};
 }
 
 // Equal weight per sampled seven-day block limits bias from daily clusters.
@@ -132,13 +152,17 @@ export function weightTrend(db,end,shift,full=false){
     ...(full?{readings:all}:{})};
 }
 
-export function recommend(classes,plan,sets,w,now,recent){
+export function recommend(classes,plan,sets,w,now,recent,context=""){
+  const event=context.match(/(?:competition|event)[^.]{0,55}?\b(January|February|March|April|May|June|July|August|September|October|November|December) (20\d{2})/i);
+  const eventDate=event&&Date.parse("1 "+event[1]+" "+event[2]+" UTC");
+  const cycling=/cycl(?:e|ing)|commute/i.test(context);
   const areas=w.rolling.areas;
   const upcoming=[],seen=new Set();
   const completed=recent.flatMap(day=>day.completed||[]);
   const classesDone=completed.filter(x=>x.class||/crossfit|neon/i.test(x.title)).length;
   const slots=Math.max(0,Math.min(3-classesDone,4-completed.length));
   const upper=sets.groups.slice(0,3).some(g=>g.left>0);
+  const trainedToday=recent.some(r=>r.date===now&&r.completed.length>0);
   for(const c of classes){
     const saved=plan?.entries.find(e=>e.kind==="neon"&&e.date===c.date);
     if(saved)c.advice={...saved,source:"Agreed"};
@@ -158,13 +182,13 @@ export function recommend(classes,plan,sets,w,now,recent){
     const leg=signals[2]||signals[0];
     const fatigue=w.load.demanding.length>=2||w.rolling.demanding>w.rolling.previousDemanding+3;
     const covered=best!=null&&w.development[best]?.status==="Recorded";
-    const race=team&&c.date<"2027-06-01";
-    const value=key==null?0:(team?(race?5:3):[4,3,2,4,3][best]+(!areas[best].days?1:0))-
+    const race=team&&event&&c.date.slice(0,7)<=new Date(eventDate).toISOString().slice(0,7);
+    const value=key==null||!t.trim()?0:(team?(race?5:3):[4,3,2,4,3][best]+(!areas[best].days?1:0))-
       (covered?3:0)-(fatigue&&leg?2:0);
-    let reason=title?title+(race?" supports the May team event.":covered?" already features this week.":
+    let reason=title?title+(race?" supports the "+event[1]+" team event.":covered?" already features this week.":
       best!=null&&!areas[best].days?" has no confirmed exposure in the past 28 days.":" fits your current priorities."):
       movements.some(([re])=>re.test(t))?"Useful conditioning if you feel fresh.":"Too little detail to rank this class confidently.";
-    const overlap=leg?"Allow for cycling and other leg work.":upper?"Keep room for your V-taper session.":"";
+    const overlap=leg?(cycling?"Allow for cycling and other leg work.":"Allow for other leg work."):upper?"Keep room for your V-taper session.":"";
     const scaling=signals[3]?"Practise controlled singles before fatigue.":signals[1]?"Choose a dumbbell you can control throughout.":
       signals[4]?"Choose a load that keeps your technique consistent.":leg?"Reduce volume if your legs feel heavy.":"";
     upcoming.push({c,key,value,reason,overlap,scaling,covered});
@@ -172,7 +196,7 @@ export function recommend(classes,plan,sets,w,now,recent){
   let count=0;
   for(const {c,key,value,reason,overlap,scaling,covered} of upcoming.sort((a,b)=>b.value-a.value)){
     const repeat=seen.has(key);
-    const pick=!repeat&&value>=3&&count<slots;
+    const pick=!repeat&&value>=3&&count<slots&&!(trainedToday&&c.date===now);
     if(pick){seen.add(key);count++}
     const priority=pick?"Prioritise":repeat||covered||!slots?"Deprioritise":"Optional";
     c.advice={source:"Provisional",priority,reason:repeat?"Similar work is already prioritised this week.":

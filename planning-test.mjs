@@ -87,3 +87,8 @@ for(const text of ["DB snatches 15 kg instead of 22.5 kg","DB snatches not 22.5 
 fixture.days[date].note="Three linked bar muscle-ups";
 assert.equal((await dashboard(date)).trainingWeek.gymnastics[0].best,3);
 console.log("Confirmed activity, reconciliation, provisional priorities, fallback loads and weight windows passed");
+
+assert.deepEqual(completed({status:"Done",note:"AMRAP: DB cleans 25 kg scaled down to 12 kg"},[]).reported_loads,
+  [{referenced_kg:25,actual_kg:12}]);
+assert.equal(completed({status:"Done",actual:"Supplement",note:"RPE 7"},[{title:"Upper",ex:[]}]).completed.length,1);
+assert.equal(completed({...log,note:"Actually 10 kg"},[]).completed[0].results.join(" ").includes("12 kg"),false);

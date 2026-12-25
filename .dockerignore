@@ -53,3 +53,7 @@ extension/*
 !public/dashboard.html
 !overview.mjs
 !overview-test.mjs
+!plans.mjs
+!diary-view.mjs
+!planning-test.mjs
+!session-test.mjs
