@@ -92,3 +92,7 @@ assert.deepEqual(completed({status:"Done",note:"AMRAP: DB cleans 25 kg scaled do
   [{referenced_kg:25,actual_kg:12}]);
 assert.equal(completed({status:"Done",actual:"Supplement",note:"RPE 7"},[{title:"Upper",ex:[]}]).completed.length,1);
 assert.equal(completed({...log,note:"Actually 10 kg"},[]).completed[0].results.join(" ").includes("12 kg"),false);
+
+const retrospective=await dashboard(days[6]);
+assert(retrospective.classes.every(x=>x.advice));
+assert.equal(retrospective.classes[0].advice.source,"Retrospective fit");

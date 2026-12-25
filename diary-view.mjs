@@ -168,7 +168,7 @@ export function recommend(classes,plan,sets,w,now,recent,context=""){
     if(saved)c.advice={...saved,source:"Agreed"};
     if(c.missing)continue;
     c.description=describe(c);
-    if(plan||c.date<now)continue;
+    if(plan)continue;
     const t=prescription(c.text);
     const team=/team|partner/i.test(t)&&new Date(c.date).getUTCDay()===0;
     const signals=[/back squat|front squat|deadlift/i.test(t),
@@ -181,11 +181,12 @@ export function recommend(classes,plan,sets,w,now,recent,context=""){
     const title=team?"Sunday team practice":areas[best]?.name;
     const leg=signals[2]||signals[0];
     const fatigue=w.load.demanding.length>=2||w.rolling.demanding>w.rolling.previousDemanding+3;
-    const covered=best!=null&&w.development[best]?.status==="Recorded";
+    const past=c.date<now;
+    const covered=!past&&best!=null&&w.development[best]?.status==="Recorded";
     const race=team&&event&&c.date.slice(0,7)<=new Date(eventDate).toISOString().slice(0,7);
     const value=key==null||!t.trim()?0:(team?(race?5:3):[4,3,2,4,3][best]+(!areas[best].days?1:0))-
-      (covered?3:0)-(fatigue&&leg?2:0);
-    let reason=title?title+(race?" supports the "+event[1]+" team event.":covered?" already features this week.":
+      (covered?3:0)-(!past&&fatigue&&leg?2:0);
+    let reason=past?(title?title+" matched your development goals.":"General conditioning. No specific development gap identified."):title?title+(race?" supports the "+event[1]+" team event.":covered?" already features this week.":
       best!=null&&!areas[best].days?" has no confirmed exposure in the past 28 days.":" fits your current priorities."):
       movements.some(([re])=>re.test(t))?"Useful conditioning if you feel fresh.":"Too little detail to rank this class confidently.";
     const overlap=leg?(cycling?"Allow for cycling and other leg work.":"Allow for other leg work."):upper?"Keep room for your V-taper session.":"";
@@ -193,13 +194,16 @@ export function recommend(classes,plan,sets,w,now,recent,context=""){
       signals[4]?"Choose a load that keeps your technique consistent.":leg?"Reduce volume if your legs feel heavy.":"";
     upcoming.push({c,key,value,reason,overlap,scaling,covered});
   }
-  let count=0;
-  for(const {c,key,value,reason,overlap,scaling,covered} of upcoming.sort((a,b)=>b.value-a.value)){
+  // Past labels describe relative fit only. Never turn them into invitations
+  // to catch up or infer that the class was attended.
+  let count=0,ranked=0;
+  for(const {c,key,value,reason,overlap,scaling,covered} of upcoming.sort((a,b)=>Number(a.c.date<now)-Number(b.c.date<now)||b.value-a.value)){
+    const past=c.date<now;
     const repeat=seen.has(key);
-    const pick=!repeat&&value>=3&&count<slots&&!(trainedToday&&c.date===now);
-    if(pick){seen.add(key);count++}
-    const priority=pick?"Prioritise":repeat||covered||!slots?"Deprioritise":"Optional";
-    c.advice={source:"Provisional",priority,reason:repeat?"Similar work is already prioritised this week.":
-      !slots?"Your usual training volume is already covered.":reason,overlap,scaling};
+    const pick=!repeat&&value>=3&&ranked<3&&(past||count<slots&&!(trainedToday&&c.date===now));
+    if(pick){seen.add(key);ranked++;if(!past)count++}
+    const priority=pick?"Prioritise":repeat||covered||!past&&!slots?"Deprioritise":"Optional";
+    c.advice={source:past?"Retrospective fit":"Provisional",priority,reason:repeat?"Similar work is already prioritised this week.":
+      !past&&!slots?"Your usual training volume is already covered.":reason,overlap,scaling};
   }
 }

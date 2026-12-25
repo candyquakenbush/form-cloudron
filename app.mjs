@@ -71,7 +71,10 @@ export function createApp(env, store, feed, remote = fetch) {
         }
         if(name==="change_plan" && await env.pluginStore.get("plan-link")!==scope)return send(403,{});
         if(name==="change_workout" && await env.pluginStore.get("workout-link")!==scope)return send(403,{});
-        return send(200,await diaryTool(store,name,args,london(),feed));
+        const result=await diaryTool(store,name,args,london(),feed);
+        if(name==="coach_brief"||name==="weekly_plan")
+          result.canEditPlan=!result.paused&&await env.pluginStore.get("plan-link")===scope;
+        return send(200,result);
       }
       if (path === "/wodboard" && req.method === "POST") {
         if (
