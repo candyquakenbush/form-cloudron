@@ -364,7 +364,7 @@ header{flex-wrap:wrap}
       <section id="panel"></section>
       <footer>
         <button id="stamp">Today</button
-        ><a href="/manage/" id="manage">Manage diary</a>
+        ><a href="/manage/" id="manage">Diary settings</a>
       </footer>
       <small><a href="/source.tar.gz" download>Source</a> · AGPLv3</small>
     </main>
@@ -717,7 +717,7 @@ function show() {
           if ((await response.json()).changed) await load(chosen);
         } catch {
           localStorage.setItem("form-hevy-error", "yes");
-          $("status").textContent = "Hevy refresh failed. Check Manage diary.";
+          $("status").textContent = "Hevy refresh failed. Check Diary settings.";
         } finally {
           syncing = false;
         }
@@ -739,7 +739,8 @@ function show() {
             for (const part of ["summary", "nav", "panel"])
               $(part).replaceChildren();
             $("manage").textContent =
-              response.status === 401 ? "Sign in" : "Manage diary";
+              response.status === 401 ? "Sign in" : "Diary settings";
+            $("manage").href=response.status===401?"/manage/#signin":"/manage/";
             $("status").textContent = "Open your private diary to continue.";
             $("cloud").textContent = "Connect";
             return;
@@ -748,7 +749,8 @@ function show() {
           data = view;
           show();
           lastRead = Date.now();
-          $("manage").textContent = "Manage diary";
+          $("manage").textContent = "Diary settings";
+          $("manage").href="/manage/";
           $("cloud").textContent = "Synced";
           refreshHevy();
         } catch {
@@ -778,7 +780,7 @@ function show() {
         navigator.serviceWorker.register("/sw.js").catch(() => {});
       if (
         location.hash === "#setup" ||
-        localStorage.getItem("form-dirty") === "yes"
+        (location.hash !== "#dashboard" && localStorage.getItem("form-dirty") === "yes")
       )
         location.replace("/manage/" + location.hash);
       else load();

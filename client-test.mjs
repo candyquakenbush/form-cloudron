@@ -26,14 +26,16 @@ const fetch = async (url, opts) => {
     json: async () => structuredClone(result),
   };
 };
-function device() {
+function device(pathname="/") {
   const els = {},
     mem = new Map();
   const ctx = vm.createContext({
     document: {
+      ...(pathname==="/manage/"?{body:{classList:{add(){}}},querySelector:()=>({dataset:{},insertAdjacentHTML(){}})}:{}),
       getElementById: (id) =>
         (els[id] ??= {
           style: {},
+          toggleAttribute(){},
           addEventListener() {},
           close() {},
           showModal() {},
@@ -45,7 +47,7 @@ function device() {
       getItem: (k) => mem.get(k) ?? null,
       removeItem: (k) => mem.delete(k),
     },
-    location: { protocol: "https:" },
+    location: { protocol: "https:", pathname },
     fetch,
     AbortSignal,
     structuredClone,
@@ -436,3 +438,25 @@ for(const tag of ["Trained","Logged","Optional","Skip","Prioritise"]){
 }
 `);
 console.log("Meal correction, ambiguous repeats, bin, metric conflicts and compact diary passed");
+const manage=device("/manage/");
+await new Promise(resolve=>setImmediate(resolve));
+manage(`
+  assert.equal($("workspace").hidden,true);
+  assert.equal($("toolsHome").hidden,false);
+  assert.match($("toolGrid").innerHTML,/Quick log/);
+  assert.match(document.title,/Diary settings/);
+  toolsView("log");
+  assert.equal($("workspace").hidden,false);
+  assert.match($("msg").placeholder,/45 min solo/);
+  toolsView("home");
+  plan();
+  assert.equal($("workspace").hidden,false);
+  assert.equal(reviewing,true);
+  toolsView("home");
+  session=false;
+  syncLabel("Connect");
+  assert.equal($("accountHint").hidden,false);
+  assert.equal($("hintAction").textContent,"Sign in to Tits");
+  assert.equal($("workspace").hidden,true);
+`);
+console.log("Hosted settings, local logging, planning and disconnected state passed");

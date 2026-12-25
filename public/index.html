@@ -1705,6 +1705,45 @@
     .verdict.attend{background:#dbead7;color:#295733}
     @media(max-width:400px){.schedule .focus{font-size:12px;letter-spacing:-.15px}.schedule .verdict{padding:4px 6px}}
     #simple .schedule details>div p{margin:0 0 12px;padding:10px 12px;background:#eee7f8;color:#493857;border-radius:12px}
+    /* The hosted editor is a destination inside Tits, not a second home screen. */
+    .managed header>div{width:min(calc(100% - 36px),1040px);height:74px;gap:12px}
+    .managed .brand{font:italic bold 36px Georgia;letter-spacing:-1.5px;color:#29253f}
+    .managed .brand:before{content:"✦";font:28px Georgia;color:#d05234;margin-right:6px}
+    .managed header nav,.managed header #gear{display:none!important}
+    .managed #returnNav{margin-left:auto;display:flex;align-items:center;gap:10px}
+    #returnNav a,#returnNav button{font:600 14px system-ui;color:#493852;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:7px 13px;background:#fffcf6;border:1px solid #d5cdd0;box-shadow:none;border-radius:13px}
+    #returnNav button{background:#302a47;color:white}
+    #returnNav [hidden],.managed #workspace[hidden],#toolsHome[hidden]{display:none!important}
+    #toolsHome{overflow-y:auto;min-height:0;flex:1;padding:6px 18px 36px}
+    .toolWrap{max-width:1040px;margin:auto}
+    #toolsHome h1{font:bold 30px Georgia;letter-spacing:-.5px;margin:0}
+    .toolsHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 20px}
+    #connection{font:600 13px system-ui;background:#e2edda;color:#31583f;padding:8px 12px;border:0;box-shadow:none}
+    #connection[data-alert]{background:#ffe8bc;color:#674221}
+    .toolGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+    .toolGrid section{border-radius:20px;background:#f5ecde;padding:18px 22px 8px}
+    .toolGrid section:first-child{background:#eee6fa}
+    .toolGrid section:nth-child(2){background:#e8f0df}
+    .toolGrid section:nth-child(4){background:#f9e6d9}
+    .toolGrid h2{font:bold 22px Georgia;margin:0 0 7px}
+    .toolGrid button{display:grid;grid-template-columns:1fr auto;gap:3px 10px;align-items:center;width:100%;text-align:left;font:600 16px/1.3 system-ui;background:none;border:0;border-top:1px solid #302a471c;border-radius:0;box-shadow:none;min-height:52px;padding:12px 0;color:#29253f}
+    .toolGrid button:after{content:"›";grid-area:1/2/3/3;font-size:22px;color:#645574}
+    .toolGrid small{grid-column:1;display:block;font:400 14px/1.35 system-ui;color:#534c61}
+    .toolGrid button:hover{color:#6f3586}
+    #accountHint{margin:0 0 18px;border-radius:18px;background:#f6eddd;padding:18px}
+    #accountHint p{margin:0 0 12px;font-size:15px}
+    .managed #workspace.review{max-width:1040px;width:100%}
+    .managed #workspace.review #simple{max-width:850px;margin:auto}
+    #connection[hidden]{display:none}
+    .managed #workspace .feed:before{content:attr(data-mode);font:bold 20px Georgia;margin:8px 18px}
+    @media(max-width:740px){
+      .toolGrid{grid-template-columns:1fr;gap:12px}
+      .toolGrid section{padding:14px 16px 5px}
+      .managed header>div{height:60px}
+      #toolsHome h1{font-size:25px}
+      .managed .brand{font-size:29px}
+      #returnNav a,#returnNav button{padding:6px 10px;font-size:13px}
+    }
   </style>
   <body>
     <div id="notice" hidden></div>
@@ -1767,6 +1806,13 @@
         ></button>
       </div>
     </header>
+    <section id="toolsHome" hidden aria-label="Diary settings">
+      <div class="toolWrap">
+        <div class="toolsHead"><h1>Diary settings</h1><button id="connection" onclick="cloudPanel()">Checking…</button></div>
+        <div id="accountHint" hidden><p id="hintMessage"></p><button id="hintAction" class="primary" onclick="cloudPanel()">Sign in</button> <button id="importBackup" onclick="$('file').click()">Import records</button></div>
+        <div class="toolGrid" id="toolGrid"></div>
+      </div>
+    </section>
     <main id="workspace">
       <div class="dashboard" id="overview" aria-label="Daily overview">
         <div id="simple"></div><div class="panel" id="welcome">
@@ -2459,7 +2505,7 @@
         const render=()=>{
           const q=$("archiveSearch").value.toLowerCase();
           $("archiveRows").innerHTML=keys.map(k=>{
-            const a=D(k),label=[k,boardSummary(k),a.actual,a.note,...db.h.filter(x=>x.date===k).map(x=>x.title),...db.wu.filter(x=>x.date===k).map(x=>x.text)].filter(Boolean).join(' · ');
+            const a=D(k),label=[k,boardSummary(k),a.actual,a.note,...(a.sessions||[]).map(s=>[s.type,s.benchmark,s.note].filter(Boolean).join(" · ")),...db.h.filter(x=>x.date===k).map(x=>x.title),...db.wu.filter(x=>x.date===k).map(x=>x.text)].filter(Boolean).join(' · ');
             return label.toLowerCase().includes(q)?btn(esc(label),"go('"+k+"')","quiet"):'';
           }).join("")||"No sessions found.";
         };
@@ -2471,9 +2517,9 @@
         const nutrient=key=>d.meals.length&&d.meals.every(m=>Number.isFinite(m[key]))?Math.round(d.meals.reduce((s,m)=>s+m[key],0))+' g':'–';
         const workout=k=>{
           const a=db.days[k]||{}, h=db.h.filter(x=>x.date===k), u=db.wu.find(x=>x.date===k);
-          if(!a.neon?.length&&!h.length&&!u&&a.status!=="Done")return '';
-          const details=[boardSummary(k),a.note,...h.map(x=>x.title+' · '+x.ex.map(([l,s])=>l+' '+s.length+' sets').join(', ')),u&&'WurQ · '+u.text,a.performed?.text&&"Programme · "+a.performed.text].filter(Boolean);
-          return fold('<b>'+short(k)+'</b> &nbsp;'+esc(a.neon?.length?boardSummary(k).slice(0,52)+(boardSummary(k).length>52?'…':''):a.actual||h[0]?.title||'WurQ'),esc(details.join('\n'))+"<br>"+btn("Review sets","editSets('"+k+"')"));
+          if(!a.sessions?.length&&!a.neon?.length&&!h.length&&!u&&a.status!=="Done")return '';
+          const details=[boardSummary(k),a.note,...(a.sessions||[]).map(x=>[x.type,x.benchmark,x.standard,x.note].filter(Boolean).join(" · ")),...h.map(x=>x.title+' · '+x.ex.map(([l,s])=>l+' '+s.length+' sets').join(', ')),u&&'WurQ · '+u.text,a.performed?.text&&"Programme · "+a.performed.text].filter(Boolean);
+          return fold('<b>'+short(k)+'</b> &nbsp;'+esc(a.neon?.length?boardSummary(k).slice(0,52)+(boardSummary(k).length>52?'…':''):a.actual||h[0]?.title||a.sessions?.[0]?.type||(a.sessions?.length?"Workout":"WurQ")),esc(details.join('\n'))+"<br>"+btn("Review sets","editSets('"+k+"')"));
         };
         const gap=groups.find(g=>g.left);
         const guide=trainingWeek(), pick=guide.find(r=>r.tag==="Prioritise");
@@ -2773,6 +2819,7 @@
         );
       }
       function go(k) {
+        if(managed && $("workspace").hidden)toolsView("records");
         day = k;
         closeBox();
         draw();
@@ -3040,6 +3087,7 @@
         updatePhone();
         simpleDiary();
         renderChat(jump === true);
+        if(managed && $("quickLabel"))connectionState();
       }
       function commit() {
         save();
@@ -3150,7 +3198,8 @@
       }
       function plan(){
         closeBox();
-        if(!reviewing)changeView();
+        if(managed)toolsView("records");
+        else if(!reviewing)changeView();
         $("neonGuide").scrollIntoView?.({block:"start"});
       }
       const defaultLifts = [
@@ -4992,6 +5041,62 @@ function reviewLegacy(day, workouts) {
           draw();
         }
       };
+      const managed=location.pathname==="/manage"||location.pathname==="/manage/";
+      function connectionState(){
+        if(!managed)return;
+        const state=cloud.textContent,dirty=localStorage.getItem("form-dirty")==="yes";
+        const blocked=!session||needsSync()||dirty||state==="Offline";
+        $("connection").hidden=!session;
+        $("connection").textContent=state;
+        $("connection").toggleAttribute("data-alert",blocked);
+        $("accountHint").hidden=!blocked;
+        $("hintMessage").textContent=dirty||needsSync()?"This device has changes waiting to sync. Review them before returning to the dashboard.":
+          !navigator.onLine?"You’re offline. Only records saved on this device are available.":
+          "Sign in to load your saved records. You can also use the tools below with a local copy.";
+        $("hintAction").textContent=session?"Review sync":"Sign in to Tits";
+        $("importBackup").hidden=!!db.targets[0];
+        $("toDashboard").href=dirty?"/#dashboard":"/";
+        $("toDashboard").textContent=dirty?"Saved dashboard":"‹ Dashboard";
+        $("quickLabel").textContent=online?"Food, workouts and your selected coach":"Short commands for food, weight and workouts. No AI chat.";
+        $("msg").placeholder=online?"Ask or log something…":"Try “45 min solo”";
+        document.querySelector(".feed").dataset.mode=online?"Quick log · "+(selectedAI()?.name||"Coach"):"Quick log · Local commands";
+      }
+      function toolsView(view){
+        const home=view==="home";
+        $("toolsHome").hidden=!home;
+        $("workspace").hidden=home;
+        $("allTools").hidden=home;
+        if(!home&&reviewing!==(view==="records"))changeView();
+        document.title="Tits · "+(home?"Diary settings":reviewing?"Edit records":"Quick log");
+        connectionState();
+      }
+      function mountTools(){
+        document.body.classList.add("managed");
+        const brand=document.querySelector(".brand");
+        brand.textContent="Tits";
+        brand.insertAdjacentHTML("afterend",'<div id="returnNav"><button id="allTools" onclick="toolsView(\'home\')">All tools</button><a href="/" id="toDashboard">‹ Dashboard</a></div>');
+        const groups=[
+          ["Records",[
+            ["Edit records","Meals, training, weekly sets and Neon", "toolsView('records')"],
+            ["Quick log","", "toolsView('log')"],
+            ["Recently removed","Restore entries from the bin","binView()"]]],
+          ["Preferences",[
+            ["Settings & data","Nutrition targets, integrations and backups","settings()"],
+            ["ChatGPT","Manage coaching and logging permissions","chatLink()"],
+            ["Coach memory","Review saved coaching preferences","notebook()"]]],
+          ["Training",[
+            ["Progress","Review trends and performance","historyView()"],
+            ["All sessions","Browse your training history","trainingArchive()"],
+            ["Plan the week","Review your training schedule","plan()"]]],
+          ["Imports",[
+            ["Training history","WodBoard results","boardImport()"],
+            ["Weigh-ins","WodBoard measurements","metricImport()"],
+            ["Neon programming","Class plans for the week","importW()"]]]
+        ];
+        $("toolGrid").innerHTML=groups.map(([heading,items])=>'<section><h2>'+heading+'</h2>'+
+          items.map(([title,desc,action])=>btn(title+'<small'+(title==="Quick log"?' id="quickLabel"':'')+'>'+desc+'</small>',action,"")).join("")+'</section>').join("");
+        toolsView("home");
+      }
       const cloud = $("cloud");
       let busySync = false,
         timer,
@@ -5016,6 +5121,7 @@ function reviewLegacy(day, workouts) {
       function syncLabel(s) {
         cloud.textContent = s;
         updatePhone();
+        connectionState();
       }
       function changed() {
         if (!db.targets?.[0]) return;
@@ -5338,9 +5444,10 @@ function reviewLegacy(day, workouts) {
         navigator.serviceWorker
           .register("/sw.js")
           .catch(() => warn("Offline installation unavailable."));
-      if(location.pathname==="/manage/"){const link=document.createElement("a");link.href="/";link.textContent="Diary";document.querySelector(".brand").replaceChildren(link)}
+      if(managed)mountTools();
       startCloud().then(() => {
-        if (!session) passwordPanel(true);
+        if (!session) passwordPanel(!managed||location.hash!=="#signin");
+        connectionState();
       });
     </script>
   </body>
