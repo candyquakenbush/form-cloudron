@@ -497,7 +497,7 @@ function showWeek(panel,w){
   for(const c of l.clashes)add(load,"p",c);
   if(!r)return;
   add(box,"h3","Last four weeks");
-  add(box,"p",readable(r.highlights.join(" ")),"insight");
+  add(box,"p",readable(r.highlights.join(" ")).replace(/ [(]sets at [^)]*[)]/g,""),"insight");
   const dated=k=>date(k)+" "+k.slice(0,4);
   const past=section("Training history",plural(r.trainingDays,"training day"));
   add(past,"small",date(r.start)+" – "+date(r.end)+" · "+r.unknown+" unrecorded days. Counts are recorded days unless labelled.");

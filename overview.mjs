@@ -1048,7 +1048,7 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
   const change=areas28.find(a=>a.comparison);
   const loadChange=rolling.demanding-rolling.previousDemanding;
   const skill=areas28.slice(3).find(a=>Math.abs(a.days-a.previousDays)>=3);
-  if(change) rolling.highlights.push(change.comparison);
+  if(change) rolling.highlights.push(change.comparison+".");
   else if(targets.some(t=>4-t.uncertain-t.reached>=2)) rolling.highlights.push(targets.find(t=>4-t.uncertain-t.reached>=2).name+" fell short in at least two fully logged weeks.");
   else if(rolling.overlaps>=2) rolling.highlights.push(rolling.overlaps+" possible overlaps to review.");
   else if(skill) rolling.highlights.push(skill.name+" logged on "+skill.days+" days vs "+skill.previousDays+" in the previous 28 days.");
@@ -1056,12 +1056,12 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
   else if(rolling.trainingDays && !rolling.heavyDays) rolling.highlights.push("No heavy dumbbell conditioning confirmed.");
   const met=visible.filter(g=>!g.left).map(g=>g.name.toLowerCase());
   const gaps=visible.filter(g=>g.left);
-  const summary=[met.length ? "Minimum reached for "+met.join(" and ")+"." :
+  const summary=[met.length ? "You’ve reached your "+(met.length>2?met.slice(0,-1).join(", ")+" and "+met.at(-1):met.join(" and "))+" minimum"+(met.length===1?"":"s")+"." :
     view.load.trained.length ? view.load.trained.length+" training day"+(view.load.trained.length===1?"":"s")+" logged." : "No training recorded this week."];
   const priorities=[];
   const warning=recent.slice(-2).filter(r=>r.date>=dates[0]).flatMap(r=>r.clashes||[]).at(-1);
   if(warning) summary.push(warning);
-  else if(view.load.trained.length && gaps.length) {
+  else if(view.load.trained.length && gaps.length && db.days[end]?.status!=="Rest" && !db.days[end]?.rest) {
     if(gaps[0].left>4) priorities.push("If fresh, prioritise "+gaps[0].exercise.toLowerCase()+" work in your next session.");
     else priorities.push("If fresh, try "+gaps.filter(g=>g.left<=4).slice(0,2).map(g=>g.left+" "+g.exercise.toLowerCase()+" set"+(g.left===1?"":"s")).join(" and ")+".");
   }
