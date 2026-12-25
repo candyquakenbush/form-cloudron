@@ -318,7 +318,7 @@ import { diaryTool } from "./app.mjs";
  const data={days:{[date]:{meals:[]}},targets:[2600,2250,150],wu:[],h:[{date:"2026-12-22",title:"Upper",ex:[["Lat pulldown",[[30,10]]]]}]};
  const fixture=await diaryTool({read:async()=>({data})},"fitness_dashboard",{date},"2026-12-24");
  assert.equal(fixture.week.groups[0].done,1,"Selecting Sunday must retain later sets");
- assert.equal(fixture.recent.length,0,"History stops on the requested date");
+ assert.equal(fixture.recent.length,1,"The selected week includes later confirmed sessions");
  const nodes={},requests=[],node=()=>({children:[],style:{},append(n){this.children.push(n)},setAttribute(){},replaceChildren(){this.children=[]}});
  const doc={getElementById:id=>nodes[id]??=node(),createElement:node,addEventListener(){}};
  const ctx={window:{addEventListener(){}},location:{hash:""},navigator:{},localStorage:{getItem:()=>null},document:doc,fetch:async path=>{requests.push(path);return Response.json(fixture)}};

@@ -35,3 +35,55 @@ assert.equal((await read()).plan.entries.length,2);
 assert.equal((await read("weekly_plan","2025-04-06")).plan.entries.length,1);
 assert.deepEqual(data.days,{});
 console.log("Dated plan lifecycle passed");
+
+import {completed,describe,weightTrend} from "./diary-view.mjs";
+const note="Attended class. Scaled. Exact changes and loads unknown. No score reported.";
+const log={classLogged:true,note,neon:[["CrossFit",[["WOD","4 + 13 - 12kg"]]]]};
+const merged=completed(log,[],"Conditioning",{text:"In teams of 3\n400m run"});
+assert.equal(merged.completed.length,1);
+assert.match(merged.completed[0].results.join(" "),/4 rounds \+ 13 reps\nReported load · 12 kg/);
+assert.doesNotMatch(merged.training_note,/unknown|no score/i);
+assert.equal(log.note,note);
+assert(completed({...log,note:"Scored 3 + 12"},[]).issues);
+const correction={import_ref:"neon:CrossFit",attendance:"confirmed",rounds:6,additional_reps:2};
+const corrected=completed({...log,sessions:[correction]},[]);
+assert.match(corrected.completed[0].results.join(" "),/6 rounds \+ 2 reps/);
+assert.doesNotMatch(corrected.completed[0].results.join(" "),/4 rounds/);
+assert.equal(completed({sessions:[{attendance:"unknown"}]},[]).completed.length,0);
+assert.deepEqual(completed({performed:{text:"Squats"}},[]).completed,[]);
+assert.equal(describe({text:"9 Rounds\n10 cal row\nwall balls\nthrusters"}),"Row, wall balls & thrusters");
+const shift=(k,n)=>new Date(Date.parse(k)+n*86400000).toISOString().slice(0,10);
+const trend=weights=>weightTrend({weights},date,shift,true);
+assert.equal(trend({}).latest,null);
+assert(trend({"2024-01-01":70}).stale);
+assert.equal(trend({[date]:65}).current.meanKg,null);
+const sample={[date]:70,[shift(date,-1)]:72,[shift(date,-9)]:75};
+assert.equal(trend(sample).current.meanKg,73);
+assert.equal(trend(sample).changeKg,null);
+for(const n of [15,30,38,45])sample[shift(date,-n)]=70;
+assert.equal(trend(sample).changeKg,2);
+const days=Array.from({length:7},(_,i)=>shift(date,i));
+const fixture={days:{},h:days.map(date=>({date,title:"Upper",ex:[]})),targets:data.targets,
+  wods:Object.fromEntries(days.map(date=>[date,{text:"Back squats and AMRAP"}]))};
+fixture.h.push({...fixture.h[2]},{date:tue,title:"Lower",ex:[]});
+const dashboard=now=>diaryTool({read:async()=>({data:fixture})},"fitness_dashboard",{date},now);
+const all=await dashboard(days[6]);
+assert.equal(all.recent.flatMap(x=>x.completed).length,8);
+assert.equal((await dashboard(shift(date,-1))).recent.length,0);
+fixture.h=[];
+const future=await dashboard(shift(date,-1));
+assert.equal(future.classes.filter(c=>c.advice.priority==="Prioritise").length,1);
+assert.equal(future.recent.length,0);
+for(const phrase of ["scaled down to 15 kg","reduced to 15 kg","used 15 kg instead","15 kg used instead","actual 15 kg"]){
+ fixture.days[date]={status:"Done",note:"AMRAP 10: dumbbell snatches 22.5 kg "+phrase};
+ const v=(await dashboard(date)).trainingWeek;
+ assert.equal(v.rolling.heavyDays,0,phrase);
+ assert.match(v.development[1].detail,/Lighter.*15/,phrase);
+}
+for(const text of ["DB snatches 15 kg instead of 22.5 kg","DB snatches not 22.5 kg","DB snatches 22.5 kg or kettlebell swings"]){
+ fixture.days[date].note="AMRAP 10: "+text;
+ assert.equal((await dashboard(date)).trainingWeek.rolling.heavyDays,0);
+}
+fixture.days[date].note="Three linked bar muscle-ups";
+assert.equal((await dashboard(date)).trainingWeek.gymnastics[0].best,3);
+console.log("Confirmed activity, reconciliation, provisional priorities, fallback loads and weight windows passed");

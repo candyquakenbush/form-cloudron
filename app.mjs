@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {completed,weightTrend,recommend,describe} from "./diary-view.mjs";
 import {planSchema,readPlan,editPlan} from "./plans.mjs";
 import { timingSafeEqual, createHash, createHmac } from "node:crypto";
 import { weeklyOverview, reviewedDay } from "./overview.mjs";
@@ -544,7 +545,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
       return index = trainingIndex(db, shift(k, 1-span), k);
     }
     const last = name === "coach_brief" && k > now ? now : k;
-    return index = trainingIndex(db, ["fitness_dashboard","coach_brief"].includes(name) ? "" : shift(last,-6), week(k)[6]);
+    return index = trainingIndex(db, ["fitness_dashboard","coach_brief","neon_week"].includes(name) ? "" : shift(last,-6), week(k)[6]);
   }
   if(name==="weekly_sets")return setSnapshot(db,k,now,training());
   const profile=revision=>({
@@ -577,6 +578,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
   if(name==="coaching_profile")return profile(record.tag);
   const inRange=(date,start,end)=>date>=start&&date<=end;
   const compact = name === "fitness_dashboard" && a.compact === true;
+  let published;
   const history=(start,end)=>{
     const {hevy: byDay, wurq: reports} = training();
     const keys = [];
@@ -593,10 +595,11 @@ export async function diaryTool(store,name,a,now=london(),feed){
       const wurq=reports.get(date)?.text;
       const sessions=d.sessions?.length?d.sessions:undefined;
       if(!sessions&&!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
-      if (compact) return [{date,hevy,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
+      const view=completed(d,byDay.get(date)||[],wurq,db.wods?.[date]||published?.[date]);
+      if (compact) return [{date,hevy,completed:view.completed.map(({title})=>({title})),issues:view.issues,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
         sessions:sessions?.map(({id,type,standard,benchmark,note})=>({id,type,standard,benchmark,note})),workout:d.actual,note:d.note,hasWurQ:!!wurq}];
       return [{date,hevy,sessions,import_refs:importRefs(d,byDay.get(date)||[],wurq),neon_results:d.neon||[],class_logged:!!d.classLogged,
-        completed_programme:d.performed?.text,training_note:d.note,workout:d.actual,wurq_report:wurq}];
+        completed_programme:d.performed?.text,...view,original_note:name==="training_history"&&view.training_note!==d.note?d.note:undefined,workout:d.actual,wurq_report:wurq}];
     });
   };
 
@@ -659,8 +662,9 @@ export async function diaryTool(store,name,a,now=london(),feed){
     overview = { limited:true, week:setSnapshot(db,k,now,training()) };
   if(name==="weekly_plan"||name==="change_plan"||name==="coach_brief"||name==="neon_week"||name==="fitness_dashboard"){
     const dates = week(k);
-    const source = name !== "neon_week" && dates.every(d => db.wods?.[d]) ? undefined :
+    const source =
       (await (feed?.readView ? feed.readView() : feed?.read()))?.data;
+    published=source?.programme;
     const classes=Array.from({length:7},(_,i)=>{
       const date=dates[i],w=db.wods?.[date]||source?.programme?.[date];
       return w?{date,type:w.type,title:w.title,text:w.text}:{date,missing:true};
@@ -677,12 +681,22 @@ export async function diaryTool(store,name,a,now=london(),feed){
     }
     const plan=db.pauseMemory?null:readPlan(db,classes);
     const programme={classes,feed_updated:source?.updated,plan};
-    if(name==="neon_week")return programme;
     const sets=setSnapshot(db,k,now,training());
     const end=k>now?now:k;
+    const weekEnd=dates[6]<now?dates[6]:now;
 
     const trainingWeek = weeklyOverview(db,dates,now,sets,training(),end,shift,d=>setSnapshot(db,d,now,training()),store.readView ? record.tag : undefined);
+    const recent=history(sets.start,weekEnd);
+    recommend(classes,plan,sets,trainingWeek,now,recent);
+    if(name==="neon_week")return programme;
+    const weight=weightTrend(db,end,shift,name==="fitness_dashboard"&&!compact);
     if(name==="coach_brief"){
+      programme.remaining=plan?.entries.filter(e=>e.date>=now&&e.priority!=="Deprioritise"&&
+        !recent.some(r=>r.date===e.date&&r.completed.some(x=>e.kind==="neon"?x.class:x.title.toLowerCase()===e.title.toLowerCase()))).map(e=>e.id);
+      programme.nextWeek=week(shift(k,7)).flatMap(date=>{
+        const c=db.wods?.[date]||published?.[date];
+        return c?[{date,title:describe(c)}]:[];
+      });
       const latest=history(shift(end,-6),end);
       const periods=[0,7].map(offset=>{
         const dates=Array.from({length:7},(_,i)=>shift(end,-offset-i));
@@ -693,11 +707,11 @@ export async function diaryTool(store,name,a,now=london(),feed){
         return {end:dates[0],mealDays:logged.length,loggedKcalPerDay:means("cal"),loggedProteinPerDay:means("pro"),
           weighIns:weights.length,meanKg:weights.length?Math.round(weights.reduce((a,b)=>a+b,0)*100/weights.length)/100:null};
       });
-      overview={...profile(record.tag),sets,programme,recent:latest,periods,trainingWeek,
+      overview={...profile(record.tag),sets,programme,weight,recent:latest,periods,trainingWeek,
         freshness:{lastTrainingInWeek:latest[0]?.date,feed:source?.updated??null,
           lastWeight:Object.keys(db.weights||{}).filter(d=>d<=end && db.weights[d]>0).sort().at(-1)},
         evidence:"Programme is planned only. Never infer Rx. Check actual results and corrections. Missing days are unknown. Meal logs may be partial."};
-    } else overview={week:sets,plan,classes:compact?classes.map(({date,title,type,text})=>({date,summary:title||text?.slice(0,90)||type||"Unavailable"})):classes,feedUpdated:source?.updated,recent:history(sets.start,end),
+    } else overview={week:sets,today:now,plan,weight,classes:compact?classes.map(({date,title,type,text,description,advice})=>({date,priority:advice?.priority,summary:description||title||text?.slice(0,90)||type||"Unavailable"})):classes,feedUpdated:source?.updated,recent,
       trainingWeek:compact ? {checks:trainingWeek.checks,gymnastics:trainingWeek.gymnastics,rolling:trainingWeek.rolling,sessions:trainingWeek.sessions,summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
         development:trainingWeek.development,conditioning:trainingWeek.conditioning,
         coverage:trainingWeek.coverage.map(({name,status})=>({name,status}))} : trainingWeek};

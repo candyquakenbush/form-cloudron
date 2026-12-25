@@ -110,6 +110,22 @@ function timing(text) {
   return {elapsed,active:minutes && (!elapsed || minutes<=elapsed) ? minutes : null};
 }
 function performedLine(line) {
+  if(bmu.test(normal(line))||/singles|failed attempts/i.test(line)){
+    const words="zero one two three four five six seven eight nine ten eleven twelve".split(" ");
+    line=line.replace(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi,x=>words.indexOf(x.toLowerCase()));
+  }
+  if(dbMove.test(normal(line))){
+    // A reference load is not evidence of a set. Keep both weights only
+    // where the athlete actually changed load during the effort.
+    if(!/\b(?:started|then|midway|first round|halfway|dropped)\b/i.test(line)){
+      line=line.replace(/\b(?:prescribed|rx|target)?\s*:?\s*\d+(?:\.\d+)?\s*kg[,; ]+(?:(?:scaled(?: down)?|reduced|lowered) to|(?:actually )?used|actual(?:ly)?(?: used)?[: ]*|performed at)\s*(\d+(?:\.\d+)?)\s*kg(?:\s+instead)?/ig," $1 kg")
+        .replace(/\b\d+(?:\.\d+)?\s*kg[,; ]+(\d+(?:\.\d+)?)\s*kg used instead/ig,"$1 kg")
+        .replace(/\b\d+(?:\.\d+)?\s*kg\s+(.+?)\s+(?:scaled(?: down)?|reduced) to\s+(\d+(?:\.\d+)?)\s*kg/i,"$1 $2 kg")
+        .replace(/\b(?:not|never used|did not use|didn't use)\s+\d+(?:\.\d+)?\s*kg/ig,"")
+        .replace(/\b(\d+(?:\.\d+)?)\s*kg\s+used instead of\s+\d+(?:\.\d+)?\s*kg/ig,"$1 kg");
+    }
+    if(/\b(?:or|maybe|possibly)\b|swapped between/i.test(line))line=line.replace(/\b\d+(?:\.\d+)?\s*kg/ig,"");
+  }
   line=line.replace(/\s*\(?\s*rx\s+\d+(?:\.\d+)?\s*kg\)?/ig,"")
     .replace(/,\s*not\s+\d+(?:\.\d+)?\s*kg/ig,"")
     .replace(/\b(\d+(?:\.\d+)?)\s*kg\s+(.+?)\s+scaled to\s+(\d+(?:\.\d+)?)\s*kg/i,"$2 $3 kg")
@@ -403,7 +419,7 @@ function analyseWeek(db, dates, today, index, state) {
       p.some(([, s]) => s && !/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s))
     );
     const [primary,...separate] = (d.status==="Done" || d.classLogged ? d.note || "" : "").split(/^\s*Separate session:\s*/im);
-    const scaled = d.sessions?.some(x=>x.import_ref&&["scaled","modified"].includes(x.standard)) || /\bscaled\b|not rx|instead of|substituted|replaced|swapped|dropped to|\(rx \d|, not \d/i.test(primary);
+    const scaled = d.sessions?.some(x=>x.import_ref&&["scaled","modified"].includes(x.standard)) || /\bscaled\b|not rx|instead of|reduced to|used instead|substituted|replaced|swapped|dropped to|\(rx \d|, not \d/i.test(primary);
     const logged = d.status === "Done" || d.classLogged === true;
     const suppressReport=!!d.sessions?.some(x=>x.import_ref&&x.movements?.length);
     const notes = logged
