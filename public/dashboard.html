@@ -342,6 +342,40 @@ header{flex-wrap:wrap}
  .weekView .weekBrief{padding:16px}
  .set{padding:5px 0}
 }
+#refresh{min-width:44px;min-height:44px;background:transparent;border:1px solid #d5cdd0;box-shadow:none;font:24px Georgia;padding:3px}
+#cloud{display:none}
+#nav{margin:3px 0}
+#status{padding:3px 0 6px}
+.weekNav{display:flex;align-items:center;justify-content:center;gap:3px;margin:3px 0;font-size:15px}
+.weekNav button{background:none;border:none;padding:0;min-width:44px;min-height:44px;font:26px Georgia}
+.weekNav .jump{font:600 14px system-ui;color:#50366d;padding:0 5px}
+.weekNav strong{min-width:123px;text-align:center}
+.weight>summary,.result>summary{display:flex;align-items:center;gap:9px;list-style:none;min-height:46px;font-size:15px}
+.weight>summary::-webkit-details-marker,.result>summary::-webkit-details-marker{display:none}
+.weight>summary:after,.result>summary:after{content:"＋";color:#634989;margin-left:auto}
+.weight[open]>summary:after,.result[open]>summary:after{content:"−"}
+.weight>summary span{margin-left:auto;font-size:14px}
+.weight>summary:after{margin-left:0}
+.weight svg{width:100%;display:block;max-height:100px}
+.weight details p{max-height:250px;overflow:auto}
+.weight small,.result>small{display:block;margin:6px 0 9px}
+.result summary small{flex:none;font-weight:500;min-width:52px}
+.result>summary span{font-weight:550}
+.neon>summary{display:grid;grid-template-columns:32px minmax(0,1fr) auto 16px;gap:6px;min-height:52px}
+.neon>summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.neon>summary strong{font-size:13px;font-weight:500;color:#635972}
+.neon>summary .pick{background:#e9def7;border-radius:10px;color:#4c3270;padding:4px 7px;font-weight:650}
+.neon>b{display:block;margin-bottom:10px}
+.neon p{font-size:15px}
+.missing{padding:13px 0;border-bottom:1px solid #ded7cd;color:#655d73;font-size:14px}
+.reminder,.agreed{background:#f1eafa;color:#37294b;border:none;display:block;width:100%;text-align:left;border-radius:14px;margin:0 0 10px;padding:11px 14px}
+.reminder strong,.reminder span{display:block}
+.reminder strong{font-size:16px}
+.reminder span{font-size:14px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agreed h3{margin:0 0 6px;font:700 19px Georgia}
+.agreed p,.agreed summary{font-size:15px}
+@media(min-width:820px){.weekView{grid-row:3/6}.weekNav{margin-top:0}.neon>summary{font-size:16px}}
+@media(max-width:430px){.neon>summary{font-size:14px;gap:4px}.weekNav{gap:1px}.weight>summary{gap:5px}.pair section{padding:11px}.pair b{font-size:24px}}
 </style>
   <body class="full">
     <main>
@@ -349,9 +383,7 @@ header{flex-wrap:wrap}
         <h1>Tits</h1>
         <div id="datebox">
           <input type="date" id="when" aria-label="Diary date" /><button
-            id="refresh"
-          >
-            Refresh
+            id="refresh" aria-label="Refresh dashboard" title="Refresh dashboard">↻
           </button>
         </div>
       </header>
@@ -359,8 +391,8 @@ header{flex-wrap:wrap}
         <p id="status" role="status">Reading your diary…</p>
         <small id="cloud"></small>
       </div>
-      <div id="summary"></div>
       <div id="nav"></div>
+      <div id="summary"></div>
       <section id="panel"></section>
       <footer>
         <button id="stamp">Today</button
@@ -371,7 +403,7 @@ header{flex-wrap:wrap}
     <script>
       const $ = (id) => document.getElementById(id);
       let data,
-        selected = "Sets",
+        selected = "Overview",
         request = 0,
         lastRead = 0,
         chosen = "",
@@ -386,7 +418,7 @@ header{flex-wrap:wrap}
           });
       function add(p, t, v = "", c = "") {
         const e = document.createElement(t);
-        e.textContent = v;
+        e.textContent = typeof v==='string'?v.replace(/\\n/g,'\n'):v;
         e.className = c;
         p.append(e);
         return e;
@@ -420,26 +452,6 @@ function frequency(x){
   if(x?.confirmedDays==null)return x?.status;
   const days=(n,label)=>n+" "+label+" day"+(n===1?"":"s");
   return [x.confirmedDays?days(x.confirmedDays,"confirmed"):"",x.likelyDays?days(x.likelyDays,x.confirmedDays?"additional likely":"likely"):""].filter(Boolean).join(", ")||"No recorded exposure";
-}
-function activity(parent,recent){
-  if(!recent?.length)return;
-  const box=add(parent,"section","","activity");
-  add(box,"h2","Recent activity");
-  for(const r of recent.slice(0,3)){
-    const line=add(box,"div","","line");
-    add(line,"small",date(r.date));
-    const titles=[...(r.sessions||[]).map(x=>x.type||x.benchmark||"Workout"),...(r.hevy||[]).map(h=>h.title||h),...(r.neon_results||[]).map(x=>x[0]),...(r.results||[]),r.workout].filter(Boolean);
-    add(line,"span",[...new Set(titles)].join(" · ")||"Training");
-  }
-}
-function sessionLines(r,titles,lines){
-  for(const x of r.sessions||[]){
-    titles.push(x.benchmark||x.type||"Workout");
-    lines.push([x.standard==="rx"?"Rx":x.standard,x.attendance,x.note,x.notes].filter(Boolean).join(" · "));
-    for(const z of x.movements||[])lines.push([z.name,z.actual_kg?.length?z.actual_kg.join(", ")+" kg":"",
-      z.sets?z.sets+(z.reps?" × "+z.reps:" sets"):"",z.successful_reps!=null?z.successful_reps+" successful":"",
-      z.failed_attempts?z.failed_attempts+" failed":"",z.largest_unbroken?"best "+z.largest_unbroken:"",z.notes].filter(Boolean).join(" · "));
-  }
 }
 function showWeek(panel,w){
   if(!w)return;
@@ -499,7 +511,7 @@ function showWeek(panel,w){
   add(box,"h3","Last four weeks");
   add(box,"p",readable(r.highlights.join(" ")).replace(/ [(]sets at [^)]*[)]/g,""),"insight");
   const dated=k=>date(k)+" "+k.slice(0,4);
-  const past=section("Training history",plural(r.trainingDays,"training day"));
+  const past=section("Trends",plural(r.trainingDays,"training day"));
   add(past,"small",date(r.start)+" – "+date(r.end)+" · "+r.unknown+" unrecorded days. Counts are recorded days unless labelled.");
   row(past,"Demanding sessions",r.demanding+" vs "+r.previousDemanding+" previously");
   row(past,"Possible overlaps",String(r.overlaps));
@@ -514,186 +526,167 @@ function showWeek(panel,w){
   for(const [i,t] of r.targets.entries())row(past,t.name,[t.reached?t.reached+" met":"",t.shortfall?t.shortfall+" below":"",t.uncertain?t.uncertain+" incomplete":""].filter(Boolean).join(" · ")||"No confirmed minimum",
     r.weeks.map(x=>date(x.start)+" · "+x.done[i]+" / "+t.min+(x.done[i]>=t.min?" · minimum reached":x.unknown?" · incomplete records":" · below minimum")).join("\n"));
 }
-function show() {
-        const { day, week, recent, classes } = data,
-          food = $("summary"),
-          nav = $("nav"),
-          panel = $("panel");
-        food.replaceChildren();
-        nav.replaceChildren();
-        panel.replaceChildren();
-        panel.scrollTop = 0;
-
-        $("when").value = day.date;
-        const pair = add(food, "div", "", "pair");
-        for (let [key, label, unit] of [
-          ["kcal", "Calories", "kcal"],
-          ["protein_g", "Protein", "g"],
-        ]) {
-          const t = day.total[key],
-            m = day.target[key],
-            box = add(pair, "section");
-          add(box, "span", label);
-          add(box, "b", fmt(t) + " " + unit);
-          bar(box, t, m);
-          add(
-            box,
-            "small",
-            fmt(Math.abs(m - t)) +
-              (t > m ? " over" : " left") +
-              " of " +
-              fmt(m),
-          );
-        }
-        const meals = add(food, "details");
-        add(
-          meals,
-          "summary",
-          day.meals.length ? "Meals · " + day.meals.length : "No meals logged",
-        );
-        day.meals.forEach((m) =>
-          add(
-            meals,
-            "p",
-            m.title +
-              " · " +
-              fmt(m.cal) +
-              " kcal · " +
-              fmt(m.pro) +
-              " g protein",
-          ),
-        );
-        const macros = ["carbs_g", "fat_g"].map(
-          (k, i) =>
-            (i ? "Fat" : "Carbs") +
-            " " +
-            (day.total[k] == null ? "incomplete" : fmt(day.total[k]) + " g"),
-        );
-        add(meals, "p", macros.join(" · "));
-
-        for (let label of ["Sets", "Training", "Neon"]) {
-          const button = add(nav, "button", label);
-          button.setAttribute("aria-pressed", String(selected === label));
-          button.onclick = () => {
-            selected = label;
-            show();
-          };
-        }
-        const period = date(week.start) + " – " + date(week.end);
- const tracker=selected==="Sets"?add(panel,"section","","tracker"):panel;
-        add(
-          tracker,
-          "h2",
-          {
-            Sets: "Weekly sets",
-            Training: "Completed training",
-            Neon: "Neon programming",
-          }[selected],
-        );
-        add(tracker, "small", period);
-        if (selected === "Sets") {
-          const gaps = week.groups.filter(g=>g.min>0).filter((g) => g.left);
-          add(
-            tracker,
-            "p",
-            gaps.length
-              ? "To reach minimums · " +
-                  gaps
-                    .map((g) => g.left + " " + g.name.toLowerCase())
-                    .join(", ")
-              : "Weekly minimums reached",
-            "note",
-          );
-          for (let g of week.groups.filter(g=>g.min>0)) {
-            const line = add(tracker, "div", "", "set " + (g.left ? "" : "met")),
-              row = add(line, "div", "", "line");
-            add(row, "span", g.name);
-            add(
-              row,
-              "span",
-              g.done +
-                " / " +
-                g.min +
-                (g.max === g.min ? "" : "–" + g.max) +
-                (g.left ? " · " + g.left + " left" : g.over ? " · above" : ""),
-              g.left ? "gap" : "",
-            );
-            bar(line, g.done, g.min || g.max);
-          }
-          if (week.review?.length)
-            add(
-              tracker,
-              "p",
-              "Review " + week.review.map(date).join(", "),
-              "note",
-            );
-          activity(tracker,recent);
-  showWeek(panel, data.trainingWeek);
-        } else if (selected === "Training") {
-          if (!recent?.length)
-            add(panel, "p", "No training recorded this week.", "note");
-          for (let r of recent || []) {
-            let lines = [],
-              titles = [];
-            sessionLines(r,titles,lines);
-            for (let h of r.hevy || []) {
-              titles.push(h.title);
-              for (let ex of h.exercises)
-                lines.push(
-                  ex.name +
-                    " · " +
-                    ex.kg_reps
-                      .map(
-                        ([k, n]) =>
-                          (k == null ? "" : k + " kg × ") + (n ?? "–"),
-                      )
-                      .join(", "),
-                );
-            }
-            for (let [type, parts] of r.neon_results || []) {
-              titles.push(type === "-" ? "CrossFit" : type);
-              for (let [m, s] of parts) lines.push("Neon result · "+m+" · "+s);
-            }
-            if (r.workout) titles.push(r.workout);
-            if (r.wurq_report) lines.push("WurQ · " + r.wurq_report);
-            detail(
-              panel,
-              date(r.date) +
-                " · " +
-                ([...new Set(titles)].join(" / ") || "Session"),
-              [r.training_note, ...lines,r.completed_programme && "Class plan · prescribed only"+String.fromCharCode(10)+r.completed_programme]
-                .filter(Boolean)
-                .join("\\n") || "No further detail.",
-              r.date === day.date,
-            );
-          }
-        } else
-          for (let c of classes || []) {
-            if (c.missing) {
-              add(
-                panel,
-                "p",
-                date(c.date) + " · No programme available",
-                "note",
-              );
-              continue;
-            }
-            detail(
-              panel,
-              date(c.date) + " · " + (c.title || c.type || "Class"),
-              c.text || "Details unavailable",
-              c.date === day.date,
-            );
-          }
-        $("status").textContent =
-          "Updated " +
-          new Date(data.asOf).toLocaleTimeString("en-GB", {
-            hour: "2-digit",
-            minute: "2-digit",
-            timeZone: "Europe/London",
-          }) +
-          " UK time";
+function weekControls(parent,week,day){
+  const strip=add(parent,"div","","weekNav");
+  const today=data.today||new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London"}).format(new Date());
+  const move=n=>new Date(Date.parse(day.date)+86400000*n).toISOString().slice(0,10);
+  const step=(n,title,symbol)=>{
+    const b=add(strip,"button",symbol);
+    b.setAttribute("aria-label",title);
+    b.onclick=()=>load(move(n));
+  };
+  step(-7,"Previous week","‹");
+  const uk=(d,o)=>new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",o);
+  const start=uk(week.start,{day:"numeric",month:week.start.slice(0,7)===week.end.slice(0,7)?undefined:"short"});
+  add(strip,"strong",start+" – "+uk(week.end,{day:"numeric",month:"short",year:"numeric"}));
+  step(7,"Next week","›");
+  if(today<week.start||today>week.end)add(strip,"button","This week","jump").onclick=()=>load();
+}
+function bodyweight(parent,history){
+  const w=data.weight;
+  if(!w?.latest)return;
+  const [day,kg]=w.latest;
+  const box=add(parent,"details","","weight");
+  const summary=add(box,"summary");
+  add(summary,"strong","Bodyweight");
+  add(summary,"span",fmt(kg)+" kg · "+date(day).replace(/^\w+ /,"")+" "+day.slice(0,4));
+  if(w.stale)add(box,"p","Last measurement was over a fortnight ago.","note");
+  const a=w.current;
+  if(a.meanKg!=null)add(box,"p","28-day average · "+a.meanKg+" kg");
+  add(box,"p",w.changeKg==null?"Too few measured weeks to compare the two periods.":(w.changeKg>0?"+":"")+w.changeKg+" kg vs the preceding 28 days ("+w.previous.meanKg+" kg).");
+  add(box,"small",a.readings+" readings · "+a.weeks+" of 4 weeks. Each measured week counts equally.");
+  const rows=w.readings||[],samples=rows.filter(([k])=>k>=w.previous.start);
+  if(samples.length>=3&&a.weeks>=2&&document.createElementNS){
+    const create=t=>document.createElementNS("http://www.w3.org/2000/svg",t);
+    const chart=create("svg"),line=create("polyline"),weights=samples.map(x=>x[1]);
+    const min=Math.min(...weights),range=Math.max(...weights)-min;
+    chart.setAttribute("viewBox","0 0 300 58");
+    chart.setAttribute("aria-label","Recorded weights over 56 days, plotted by date");
+    chart.setAttribute("role","img");
+    const points=samples.map(([k,v])=>[5+290*(Date.parse(k)-Date.parse(w.previous.start))/(55*86400000),29-44*(v-min-range/2)/Math.max(2,range)]);
+    line.setAttribute("points",points.join(" "));line.setAttribute("fill","none");
+    line.setAttribute("stroke","#9c81ba");line.setAttribute("stroke-width","1.5");chart.append(line);
+    for(const [x,y] of points){
+      const dot=create("circle");
+      dot.setAttribute("cx",x);dot.setAttribute("cy",y);dot.setAttribute("r",2.7);dot.setAttribute("fill","#523b71");chart.append(dot);
+    }
+    box.append(chart);
+    add(box,"small","56 days · dots are recorded weigh-ins");
+  }
+  if(rows.length)detail(box,"Weigh-ins · "+rows.length,rows.map(([d,n])=>date(d)+" "+d.slice(0,4)+" · "+n+" kg").join("\n"),history);
+}
+function reminder(p){
+  const plan=data.plan;
+  if(!plan||data.week.end<data.today)return;
+  const upcoming=plan.entries.filter(e=>e.date>=data.today&&e.priority!=="Deprioritise"&&
+    !data.recent?.some(r=>r.date===e.date&&r.completed?.some(x=>e.kind==="neon"?x.class:x.title.toLowerCase()===e.title.toLowerCase())));
+  const [e,next]=upcoming;
+  if(!e)return;
+  const b=add(p,"button","","reminder");
+  add(b,"small",(e.date===data.today?"Today":"Up next · "+date(e.date))+" · Planned");
+  add(b,"strong",e.title+(e.minutes?" · "+e.minutes+" min":""));
+  const line=e.programmeChanged?"Programming changed · review this class":e.kind==="rest"&&next?"Next · "+date(next.date)+" · "+next.title:e.scaling||e.details||e.reason;
+  if(line)add(b,"span",line);
+  b.onclick=()=>{selected="Neon";show()};
+}
+function activity(parent,recent,history=false){
+  const box=add(parent,"section","","activity");
+  if(!history)add(box,"h2","Completed this week");
+  let total=0;
+  for(const r of [...(recent||[])].reverse()){
+    const rows=r.completed||r.hevy?.map(h=>({title:h.title,results:h.exercises?.map(ex=>ex.name+" · "+ex.kg_reps.map(([k,n])=>k+" kg × "+n).join(", "))}))||[];
+    for(const s of rows){
+      total++;
+      const details=add(box,"details","","result"),head=add(details,"summary");
+      add(head,"small",date(r.date).split(" ").slice(0,2).join(" "));
+      add(head,"span",s.title);
+      if(s.original&&s.original!==s.title)add(details,"small","Original · "+s.original);
+      add(details,"p",s.results?.join("\n")||"No further results recorded.");
+      if(s.wearable&&r.wurq_report)detail(details,"WurQ report",r.wurq_report);
+      if(s.class&&r.completed_programme)detail(details,"Prescribed programme",r.completed_programme);
+      if(history&&r.date===data.day.date)details.open=true;
+    }
+    for(const issue of r.issues||[])add(box,"p",date(r.date)+" · "+issue,"note");
+    if(history&&!rows.length&&r.training_note)detail(box,date(r.date)+" · Diary note",r.training_note);
+  }
+  if(!total)add(box,"p","No confirmed sessions this week.","note");
+}
+function neon(panel,classes){
+  const plan=data.plan;
+  if(plan){
+    const box=add(panel,"section","","agreed");
+    add(box,"h3","This week’s plan");
+    if(plan.summary)add(box,"p",plan.summary);
+    for(const e of plan.entries){
+      const note=[e.programmeChanged&&"Programming changed · review this class.",e.details,e.reason,e.scaling,e.overlap,e.accessory].filter(Boolean);
+      const title=date(e.date).split(" ")[0]+" · "+e.title+(e.minutes?" · "+e.minutes+" min":"")+(e.priority?" · "+e.priority:"")+(e.programmeChanged?" · Review":"");
+      if(note.length)detail(box,title,note.join("\n"));else add(box,"p",title);
+    }
+  }else if(classes?.some(c=>c.advice))add(panel,"p","Provisional priorities · based on your diary","note");
+  for(const c of classes||[]){
+    const day=date(c.date).split(" ")[0];
+    if(c.missing){add(panel,"p",day+" · Programme unavailable","missing");continue}
+    const el=add(panel,"details","","result neon"),head=add(el,"summary");
+    const a=c.advice||{},title=c.description||c.title||c.type||c.summary||"Class";
+    add(head,"small",day);add(head,"span",title);
+    add(head,"strong",a.programmeChanged?"Review":a.priority||"",a.priority==="Prioritise"?"pick":"");
+    add(el,"b",title);
+    if(a.programmeChanged)add(el,"p","The programme changed after this plan was agreed. Check the advice before using it.","note");
+    for(const [label,body] of [[a.source,a.reason],["Scaling",a.scaling],["Overlap",a.overlap],["Accessory",a.accessory],["Details",a.details]])
+      if(body)add(el,"p",label+" · "+body);
+    add(el,"small","Prescribed programme");
+    add(el,"p",[c.title&&!c.text?.includes(c.title)&&c.title,c.text||c.summary||"Details unavailable"].filter(Boolean).join("\n"));
+  }
+}
+function show(){
+  const {day,week,recent,classes,limited}=data,food=$("summary"),nav=$("nav"),panel=$("panel");
+  food.replaceChildren();nav.replaceChildren();panel.replaceChildren();panel.scrollTop=0;
+  if($("setup"))$("setup").hidden=true;
+  if(limited||!day)selected="Overview";
+  if(day){
+    $("when").value=day.date;
+    weekControls(food,week,day);
+    if(!limited)for(const label of ["Overview","History","Neon"]){
+      const button=add(nav,"button",label);
+      button.setAttribute("aria-pressed",String(selected===label));
+      button.onclick=()=>{selected=label;show()};
+    }
+    if(selected!=="Neon"){
+      if(selected==="Overview")reminder(food);
+      const pair=add(food,"div","","pair");
+      for(const [key,label,unit] of [["kcal","Calories","kcal"],["protein_g","Protein","g"]]){
+        const t=day.total[key],m=day.target[key],box=add(pair,"section");
+        add(box,"span",label);add(box,"b",fmt(t)+" "+unit);bar(box,t,m);
+        add(box,"small",fmt(Math.abs(m-t))+(t>m?" over":" left")+" of "+fmt(m));
       }
+      const meals=add(food,"details");
+      add(meals,"summary",day.meals.length?"Meals · "+day.meals.length:"No meals logged");
+      day.meals.forEach(m=>add(meals,"p",m.title+" · "+fmt(m.cal)+" kcal · "+fmt(m.pro)+" g protein"));
+      add(meals,"p",["carbs_g","fat_g"].map((k,i)=>(i?"Fat":"Carbs")+" "+(day.total[k]==null?"incomplete":fmt(day.total[k])+" g")).join(" · "));
+      bodyweight(food,selected==="History");
+    }
+  }else add(food,"button","Show full diary").onclick=()=>load($("when").value);
+  if(limited)add(food,"p","Enable coaching access in Tits to see training and Neon.","note");
+  if(selected==="Overview"){
+    const tracker=add(panel,"section","","tracker");
+    add(tracker,"h2","Weekly sets");
+    for(const g of week.groups.filter(g=>g.min>0)){
+      const line=add(tracker,"div","","set "+(g.left?"":"met")),row=add(line,"div","","line");
+      add(row,"span",g.name);add(row,"span",g.done+" / "+g.min+(g.max===g.min?"":"–"+g.max)+(g.left?" · "+g.left+" left":g.over?" · above":""),g.left?"gap":"");
+      bar(line,g.done,g.min||g.max);
+    }
+    if(!limited)activity(tracker,recent);
+    showWeek(panel,data.trainingWeek);
+  }else if(selected==="History"){
+    add(panel,"h2","Completed training");
+    activity(panel,recent,true);
+  }else{
+    add(panel,"h2","Neon programming");
+    neon(panel,classes);
+  }
+  $("status").textContent=data.asOf?"Updated "+new Date(data.asOf).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/London"})+" UK time":"Weekly set summary";
+}
+
       async function refreshHevy() {
         if (
           syncing ||
