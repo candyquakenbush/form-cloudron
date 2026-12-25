@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {planSchema,readPlan,editPlan} from "./plans.mjs";
 import { timingSafeEqual, createHash, createHmac } from "node:crypto";
 import { weeklyOverview, reviewedDay } from "./overview.mjs";
 import { fetchHevy } from "./hevy.mjs";
@@ -67,6 +68,7 @@ export function createApp(env, store, feed, remote = fetch) {
           // Basic links can see only the two projections already authorised.
           return send(200, await diaryTool(store, "basic_dashboard", args, london()));
         }
+        if(name==="change_plan" && await env.pluginStore.get("plan-link")!==scope)return send(403,{});
         if(name==="change_workout" && await env.pluginStore.get("workout-link")!==scope)return send(403,{});
         return send(200,await diaryTool(store,name,args,london(),feed));
       }
@@ -178,10 +180,16 @@ export function createApp(env, store, feed, remote = fetch) {
       }
       if(path==="/diary-link" && env.pluginStore){
         const linked=await env.pluginStore.get("chat-link");
-        const access=async()=>({connected:!!linked,coach:!!linked&&linked===await env.pluginStore.get("coach-link"),workouts:!!linked&&linked===await env.pluginStore.get("workout-link")});
+        const access=async()=>({connected:!!linked,planning:!!linked&&linked===await env.pluginStore.get("plan-link"),coach:!!linked&&linked===await env.pluginStore.get("coach-link"),workouts:!!linked&&linked===await env.pluginStore.get("workout-link")});
         if(req.method==="GET")return send(200,await access());
         if(req.method==="POST"){
-          const {fingerprint,coach,workouts}=await json(256);
+          const {fingerprint,coach,workouts,planning}=await json(256);
+          if(typeof planning==="boolean"){
+            if(!linked||!(await access()).coach)return send(409,{});
+            if(planning)await env.pluginStore.put("plan-link",linked);
+            else await env.pluginStore.delete("plan-link");
+            return send(200,await access());
+          }
           if(typeof workouts==="boolean"){
             if(!linked||!(await access()).coach)return send(409,{});
             if(workouts)await env.pluginStore.put("workout-link",linked);
@@ -191,11 +199,11 @@ export function createApp(env, store, feed, remote = fetch) {
           if(typeof coach==="boolean"){
             if(!linked)return send(409,{});
             if(coach)await env.pluginStore.put("coach-link",linked);
-            else {await env.pluginStore.delete("coach-link");await env.pluginStore.delete("workout-link")}
+            else {await env.pluginStore.delete("plan-link");await env.pluginStore.delete("coach-link");await env.pluginStore.delete("workout-link")}
             return send(200,{connected:true,coach});
           }
           if(fingerprint!==null && (typeof fingerprint!=="string"||!/^[a-f0-9]{64}$/.test(fingerprint)))return send(400,{});
-          await env.pluginStore.delete("coach-link");
+          await env.pluginStore.delete("plan-link");await env.pluginStore.delete("coach-link");
           await env.pluginStore.delete("workout-link");
           if(fingerprint===null)await env.pluginStore.delete("chat-link");
           else if(typeof fingerprint==="string"&&/^[a-f0-9]{64}$/.test(fingerprint))
@@ -520,7 +528,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
   const k=a?.date??now;
   if(!a||typeof k!=="string"||!/^20\d\d-\d\d-\d\d$/.test(k)||
      !Number.isFinite(Date.parse(k))||new Date(k).toISOString().slice(0,10)!==k)fail();
-  const writes = name === "change_meal" || name === "change_workout" || name === "update_coaching";
+  const writes = name==="change_plan" || name === "change_meal" || name === "change_workout" || name === "update_coaching";
   const record = await (writes || !store.readView ? store.read() : store.readView());
   if(!record)fail(409);
   const db=record.data;
@@ -649,16 +657,26 @@ export async function diaryTool(store,name,a,now=london(),feed){
   let overview;
   if (name === "basic_dashboard")
     overview = { limited:true, week:setSnapshot(db,k,now,training()) };
-  if(name==="coach_brief"||name==="neon_week"||name==="fitness_dashboard"){
+  if(name==="weekly_plan"||name==="change_plan"||name==="coach_brief"||name==="neon_week"||name==="fitness_dashboard"){
     const dates = week(k);
     const source = name !== "neon_week" && dates.every(d => db.wods?.[d]) ? undefined :
       (await (feed?.readView ? feed.readView() : feed?.read()))?.data;
     const classes=Array.from({length:7},(_,i)=>{
       const date=dates[i],w=db.wods?.[date]||source?.programme?.[date];
-      if (compact) return {date,summary:w ? w.title || w.text?.slice(0,90) || w.type : "Unavailable"};
       return w?{date,type:w.type,title:w.title,text:w.text}:{date,missing:true};
     });
-    const programme={classes,feed_updated:source?.updated};
+    if(name==="weekly_plan"||name==="change_plan"){
+      if(db.pauseMemory)fail(403);
+      let revision=record.tag;
+      if(name==="change_plan"){
+        if(a.revision!==revision)fail(409);
+        editPlan(db,classes,a,validWorkout,fail);
+        revision=(await store.write(db,revision)).tag;
+      }
+      return {revision,start:dates[0],today:now,plan:readPlan(db,classes,true)};
+    }
+    const plan=db.pauseMemory?null:readPlan(db,classes);
+    const programme={classes,feed_updated:source?.updated,plan};
     if(name==="neon_week")return programme;
     const sets=setSnapshot(db,k,now,training());
     const end=k>now?now:k;
@@ -679,7 +697,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
         freshness:{lastTrainingInWeek:latest[0]?.date,feed:source?.updated??null,
           lastWeight:Object.keys(db.weights||{}).filter(d=>d<=end && db.weights[d]>0).sort().at(-1)},
         evidence:"Programme is planned only. Never infer Rx. Check actual results and corrections. Missing days are unknown. Meal logs may be partial."};
-    } else overview={week:sets,classes,feedUpdated:source?.updated,recent:history(sets.start,end),
+    } else overview={week:sets,plan,classes:compact?classes.map(({date,title,type,text})=>({date,summary:title||text?.slice(0,90)||type||"Unavailable"})):classes,feedUpdated:source?.updated,recent:history(sets.start,end),
       trainingWeek:compact ? {checks:trainingWeek.checks,gymnastics:trainingWeek.gymnastics,rolling:trainingWeek.rolling,sessions:trainingWeek.sessions,summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
         development:trainingWeek.development,conditioning:trainingWeek.conditioning,
         coverage:trainingWeek.coverage.map(({name,status})=>({name,status}))} : trainingWeek};

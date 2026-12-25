@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs && node providers-test.mjs && node wodboard-test.mjs && node edge-test.mjs && node overview-test.mjs && node session-test.mjs",
+    "test": "node test.mjs && node client-test.mjs && node server-test.mjs && node local-test.mjs && node providers-test.mjs && node wodboard-test.mjs && node edge-test.mjs && node overview-test.mjs && node session-test.mjs && node planning-test.mjs",
     "verify:cloudflare": "npm test && npx --yes --package=esbuild@0.28.2 --package=workerd@1.20261217.1 workerd test -s http=127.0.0.1:0 --data-dir \"$(mktemp -d)\" test-worker.jsonc",
     "start": "node boot.mjs"
   }
