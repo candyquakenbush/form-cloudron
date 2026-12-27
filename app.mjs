@@ -162,6 +162,12 @@ export function createApp(env, store, feed, remote = fetch) {
         expiry = Number(token.split(".")[0]);
       if (!expiry || expiry <= Date.now() || !equal(token, sign(expiry)))
         return send(401, { error: "Connect to Tits again." });
+      if (path === "/quick-meal" && ["GET","POST"].includes(req.method)) {
+        const input=req.method==="POST"?await json(24000):undefined;
+        const result=await quickMeal(store,input,london());
+        return send(200,{...result,meals:result.meals.map(({position,title,cal,pro})=>({position,title,cal,pro})),
+          openrouter:!!(env.OPENROUTER_API_KEY&&env.OPENROUTER_MODEL)});
+      }
       if (path === "/dashboard" && req.method === "GET") {
         const view = await diaryTool(store, "fitness_dashboard", { date: req.date ?? undefined }, london(), feed);
         return send(200, { ...view, hevyEnabled: !!env.HEVY_API_KEY });
@@ -257,6 +263,43 @@ export function createApp(env, store, feed, remote = fetch) {
       });
     }
   };
+}
+
+// The phone shortcut only supplies a draft. A signed-in same-origin request
+// confirms the entry. Never return the full diary or accept a provider key.
+async function quickMeal(store, input, today) {
+  const reject = (status,message)=>{ throw Object.assign(Error(message),{status}) };
+  let diary=store;
+  if (input !== undefined) {
+    if(!input || input.date!==today)reject(409,"The day has changed. Check today's log.");
+    if(input.action==="undo"){
+      return diaryTool(store,"change_meal",{action:"bin",date:today,position:input.position,revision:input.revision},today);
+    }
+    const {title,cal,pro,carbs,fat,ingredients}=input.meal||{};
+    const grams=v=>Number.isFinite(v)&&v>=0&&v<=2000;
+    if(input.action!=="add" || typeof title!=="string" || !title.trim() || title.length>160 ||
+       !Number.isInteger(cal)||cal<0||cal>20000||!grams(pro)||!(carbs==null||grams(carbs))||
+       !(fat==null||grams(fat))||typeof input.estimate!=="boolean") reject(400,"Check the meal and amounts.");
+    const record=await store.read();
+    if(!record||input.revision!==record.tag)reject(409,"Your diary changed. Review today's meals before saving.");
+    const day=record.data.days[today]??={meals:[]};
+    const meals=day.meals??=[];
+    const meal={title:title.trim(),cal,pro,est:input.estimate};
+    if(carbs!=null)meal.carbs=carbs;
+    if(fat!=null)meal.fat=fat;
+    if(ingredients!=null){
+      const item=calculateMeal({title:meal.title,ingredients});
+      if(!input.estimate||!item||item.cal!==cal||item.pro!==pro||item.carbs!==meal.carbs||item.fat!==meal.fat)
+        reject(400,"Check the ingredient totals.");
+      meal.ingredients=item.ingredients;
+    }
+    if(input.repeat!==true&&meals.some(m=>m.cal===cal&&m.pro===pro))
+      reject(409,"These amounts already appear today. Check before adding another.");
+    meals.push(meal);
+    const {tag}=await store.write(record.data,record.tag);
+    diary={read:async()=>({data:record.data,tag})};
+  }
+  return diaryTool(diary,"daily_meals",{date:today},today);
 }
 
 const ukDate = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London"});

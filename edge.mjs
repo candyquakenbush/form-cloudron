@@ -113,6 +113,8 @@ export function makeDiary(env, storage, remote = fetch) {
 const files = new Set([
   "/",
   "/manage/",
+  "/log/",
+  "/log/app.webmanifest",
   "/sw.js",
   "/icon.svg",
   "/app.webmanifest",
@@ -122,6 +124,7 @@ const files = new Set([
 ]);
 const routes = new Set([
   "/dashboard",
+  "/quick-meal",
   "/sync-hevy",
   "/hevy-push",
   "/hevy-webhook",
@@ -159,7 +162,7 @@ export async function serve(request, env) {
     );
     if (pathname === "/sw.js")
       response.headers.set("Content-Type", "text/javascript");
-    if (pathname === "/app.webmanifest")
+    if (pathname.endsWith(".webmanifest"))
       response.headers.set("Content-Type", "application/manifest+json");
     return response;
   }

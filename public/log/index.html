@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#fffaf0">
+<meta name="apple-mobile-web-app-title" content="Log food">
+<link rel="manifest" href="/log/app.webmanifest">
+<link rel="apple-touch-icon" href="/logo.png">
+<link rel="icon" href="/icon.svg">
+<title>Tits · Log food</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fffaf0;color:#29253f;font:16px/1.45 system-ui;font-variant-numeric:tabular-nums}
+main{max-width:570px;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom))}
+header,.row,footer{display:flex;gap:12px;align-items:center;justify-content:space-between}
+a,button,summary{font:600 15px system-ui;color:#543877;cursor:pointer;min-height:44px}
+a{display:inline-flex;align-items:center;text-underline-offset:3px}
+header a{text-decoration:none}
+.brand{font:italic bold 35px Georgia;color:#29253f;letter-spacing:-1.5px}
+.brand:before{content:"✦";color:#d05234;font-size:26px;margin-right:7px}
+h1{font:bold 28px Georgia;margin:0}
+form{margin:20px 0 14px}
+textarea{font:18px/1.4 system-ui;resize:vertical;display:block;width:100%;margin:12px 0 8px;border:1px solid #bdb5c5;border-radius:17px;padding:14px;background:#fffcfa;color:inherit}
+:focus-visible{outline:3px solid #8463ba;outline-offset:2px}
+p{margin:8px 0}
+small,.fine,#help{font-size:14px;color:#655d73}
+#help{margin:10px 1px 14px}
+button,#signin{display:block;text-align:center;text-decoration:none;width:100%;border-radius:14px;padding:13px;background:#ffce66;color:#29253f;border:1.5px solid;box-shadow:0 3px #29253f;font-size:16px}
+button:disabled{opacity:.55;box-shadow:none;cursor:auto}
+#summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 10px}
+#summary div{background:#e8defa;border-radius:16px;padding:14px}
+#summary div+div{background:#e2edda}
+#summary b{display:block;font:bold 26px Georgia}
+#summary small{display:block;margin-top:4px}
+#result{background:#e2edda;padding:10px 13px;border-radius:14px;font-size:15px;overflow-wrap:anywhere}
+#result.error{background:#fae5d7;color:#733617}
+#undo,#retry{width:auto;display:inline-block;padding:7px 10px;background:transparent;box-shadow:none;font-size:14px;margin-top:6px}
+#preview{font:600 17px system-ui;overflow-wrap:anywhere}
+summary{padding:12px 0}
+details,footer{border-top:1px solid #ded7cd}
+#items p{overflow-wrap:anywhere;font-size:15px;margin:0;padding:8px 0}
+footer{margin-top:6px;flex-wrap:wrap}
+[hidden]{display:none!important}
+@media(max-width:390px){main{padding-inline:13px}#summary b{font-size:23px}}
+</style>
+<main>
+<header><a class="brand" href="/">Tits</a><a href="/">Dashboard ›</a></header>
+<form id="form">
+ <div class="row"><h1><label for="food">Log food</label></h1><small id="day">Today · UK</small></div>
+ <textarea rows="3" id="food" maxlength="600" placeholder="Lunch 620 kcal 40g protein" enterkeyhint="done"></textarea>
+ <div aria-live="polite"><p id="preview"></p><p id="help">Checking your diary…</p></div>
+ <button id="send" disabled>Save meal</button>
+ <a id="signin" href="/manage/#signin-food" hidden>Sign in to Tits</a>
+</form>
+<div role="status" id="result" hidden><div id="notice"></div><button id="undo" hidden>Undo</button><button id="retry" hidden>Refresh diary</button></div>
+<div id="summary" hidden>
+ <div>Calories<b id="cal"></b><small id="kcalLeft"></small></div>
+ <div>Protein<b id="pro"></b><small id="proteinLeft"></small></div>
+</div>
+<details id="today" hidden><summary id="count">Today’s meals</summary><div id="items"></div></details>
+<footer><a href="/manage/#log">Full chat ›</a><a href="/manage/">Diary settings</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const food=$("food"),send=$("send"),fmt=n=>Number(n.toFixed(1)).toLocaleString("en-GB");
+const totals=m=>fmt(m.cal)+" kcal · "+fmt(m.pro)+" g protein"+(m.carbs!=null?" · "+fmt(m.carbs)+" g carbs":"")+(m.fat!=null?" · "+fmt(m.fat)+" g fat":"");
+function exactMeal(text){
+  // Only a single, explicit set of amounts. Ambiguous descriptions stay drafts.
+  const input=text.trim().replace(/(\d),(\d{3})\b/g,"$1$2").replace(/[.!]$/,"");
+  if(!input||input.length>160||/[?]/.test(input)||/\b(yesterday|tomorrow|actually|instead|replace|delete|update|don't|not|remove|correct|edit|each|per|half|minus|extra|plus)\b/i.test(input))return;
+  const short=input.match(/^([^\d]+?\s+)?(\d{1,5})\s*\/\s*(\d{1,3}(?:\.\d)?)$/);
+  const meal={};
+  let label="";
+  if(short){
+    label=short[1]||"";meal.cal=+short[2];meal.pro=+short[3];
+  }else{
+    const field=/(\d+(?:\.\d+)?)\s*(kcal|kcals|calories?|cals?|(?:(?:grams?|grammes?|g)\s*(?:of\s*)?)?(?:proteins?|prot|p|carbohydrates?|carbs?|c|fats?|f))\b/gi;
+    const start=input.search(field);
+    if(start<0)return;
+    label=input.slice(0,start);
+    let end=start;
+    for(const m of input.matchAll(field)){
+      if(!/^[,\s]*(?:and\s+)?$/i.test(input.slice(end,m.index)))return;
+      const unit=m[2].toLowerCase().replace(/^(?:grammes?|grams?|g)\s*(?:of\s*)?/,"");
+      const key=/^(?:kcal|cal)/.test(unit)?"cal":unit.startsWith("p")?"pro":unit.startsWith("c")?"carbs":"fat";
+      if(key in meal)return;
+      meal[key]=+m[1];end=m.index+m[0].length;
+    }
+    if(input.slice(end).trim())return;
+  }
+  if(/[\d+\-\/.]/.test(label)||!Number.isInteger(meal.cal)||!Number.isFinite(meal.pro)||
+     meal.cal>20000||Object.values(meal).some(n=>n<0)||[meal.pro,meal.carbs,meal.fat].some(n=>n>2000))return;
+  meal.title=label.replace(/^(?:add|log)\s+/i,"").replace(/[ ,:]+$/,"").trim()||"Meal";
+  return meal;
+}
+let state=null,busy=false,estimate=null,repeat=false,undo=null;
+const dirty=()=>localStorage.getItem("form-dirty")==="yes";
+function draft(){
+ const hash=location.hash;
+ if(!hash.startsWith("#draft="))return;
+ history.replaceState(null,"","/log/");
+ try{
+   const text=decodeURIComponent(hash.slice(7).replace(/\+/g," ")).trim();
+   if(text.length>600)throw Error();
+   food.value=text;estimate=null;repeat=false;
+ }catch{message("Couldn’t load the draft. Type the meal below.",true)}
+}
+function message(text,error=false,retry=false){
+ $("result").hidden=!text;$("result").className=error?"error":"";
+ $("notice").textContent=text;$("retry").hidden=!retry;$("undo").hidden=!undo||error;
+}
+function render(){
+ const text=food.value.trim(),meal=estimate||exactMeal(text);
+ const same=meal&&state?.meals.some(x=>x.cal===meal.cal&&x.pro===meal.pro);
+ $("preview").textContent=meal?(estimate?"Estimate · ":"")+totals(meal):"";
+ send.disabled=busy||!state||!text||dirty()||(!meal&&!state.openrouter);
+ send.hidden=!$("signin").hidden;
+ send.textContent=busy?"One moment…":same?(repeat?"Confirm another meal":"Check duplicate"):meal||!text?"Save meal":"Estimate with OpenRouter";
+ $("help").textContent=dirty()?"Sync pending edits in Diary settings before saving.":
+   !state?busy?"Checking your diary…":$("signin").hidden?"Refresh to load today’s meals.":"Your draft will stay in this tab while you sign in.":
+   !text?"Type or dictate a meal. For exact figures, try “Lunch 620/40” for calories and protein.":
+   same?"These amounts are already in today’s meals. Check before adding another.":
+   estimate?"Check this estimate before saving. Edit the message to try again.":
+   meal?"Save the stated amounts directly to today’s diary.":
+   state.openrouter?"Send just this description for an estimate. Your usual OpenRouter charges may apply.":
+   "Include calories and protein, for example “Lunch 620/40”.";
+ $("summary").hidden=$("today").hidden=!state;
+ if(!state)return;
+ $("day").textContent=new Date(state.date+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" · UK";
+ for(const [field,id,remaining,unit] of [["kcal","cal","kcalLeft"," kcal"],["protein_g","pro","proteinLeft"," g"]]){
+   $(id).textContent=fmt(state.total[field])+unit;
+   const gap=state.target[field]-state.total[field];
+   $(remaining).textContent=fmt(Math.abs(gap))+(gap<0?" over":" left")+" of "+fmt(state.target[field]);
+ }
+ $("count").textContent="Today’s meals · "+state.meals.length;
+ $("items").replaceChildren();
+ for(const m of state.meals){
+   const p=document.createElement("p");p.textContent=m.title+" · "+totals(m);$("items").append(p);
+ }
+}
+async function request(path,body){
+ const r=await fetch(path,{cache:"no-store",...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
+ const data=await r.json();
+ if(!r.ok)throw Object.assign(Error(data.error||"Couldn’t connect."),{status:r.status});
+ return data;
+}
+async function perform(fn,lock=true){
+ if(busy)return;
+ busy=true;food.readOnly=lock;render();
+ try{await fn()}
+ catch(e){
+   if(e.status===401){state=null;$("signin").hidden=false;message("")}
+   else if(e.status===409){state=null;repeat=false;undo=null;message("Your diary changed. Refresh and check today's meals before retrying.",true,true)}
+   else message(e.status?e.message:"Couldn’t verify the result. Refresh and check your diary before retrying.",true,true);
+ }finally{busy=false;food.readOnly=false;render()}
+}
+function refresh(){return perform(async()=>{
+ const latest=await request("/quick-meal");
+ if(undo&&undo.revision!==latest.revision){undo=null;message("")}
+ if(state&&state.date!==latest.date){estimate=null;message("")}
+ state=latest;repeat=false;$("signin").hidden=true;
+ if(!undo&&!estimate&&$("retry").hidden===false)message("");
+},false)}
+async function submit(event){
+ event.preventDefault();
+ if(send.disabled||busy||!state||dirty())return;
+ const text=food.value.trim(),meal=estimate||exactMeal(text);
+ if(meal&&state.meals.some(x=>x.cal===meal.cal&&x.pro===meal.pro)&&!repeat){
+   repeat=true;$("today").open=true;message("Tap Confirm another meal only if this is a separate serving.");render();return;
+ }
+ await perform(async()=>{
+   if(!meal){
+     message("Estimating with OpenRouter…");
+     const a=await request("/coach",{provider:"openrouter",text:"Estimate this single new meal for review. "+text,summary:{day:state.date,mealDay:state.date,savedMeals:[]}});
+     if(!a.meal||a.editLast||a.mealAction&&a.mealAction!=="add"){
+       message(a.reply||"Add portions or weights to estimate this meal.",true);return;
+     }
+     estimate=a.meal;message([estimate.title,a.servedBy?"Estimated by "+a.servedBy:""].filter(Boolean).join(" · "));return;
+   }
+   const saved=await request("/quick-meal",{action:"add",date:state.date,revision:state.revision,meal,estimate:!!estimate,repeat});
+   state=saved;undo={action:"undo",date:state.date,revision:state.revision,position:state.meals.length};
+   estimate=null;repeat=false;food.value="";message("Saved · "+meal.title+" · "+totals(meal));
+ });
+}
+$("undo").onclick=()=>perform(async()=>{
+ if(!undo)return;
+ state=await request("/quick-meal",undo);undo=null;message("Moved to Recently removed.");
+});
+$("retry").onclick=refresh;
+$("form").onsubmit=submit;
+food.oninput=()=>{estimate=null;repeat=false;undo=null;message("");render()};
+$("signin").onclick=()=>{if(food.value)sessionStorage.setItem("food-signin",food.value)};
+window.addEventListener("hashchange",()=>{if(location.hash.startsWith("#draft="))location.reload()});
+window.addEventListener("pageshow",e=>{if(e.persisted)refresh()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
+food.value=sessionStorage.getItem("food-signin")||"";sessionStorage.removeItem("food-signin");
+draft();if(!food.value)food.focus?.();refresh();
+</script>
+</html>

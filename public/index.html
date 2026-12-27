@@ -5126,7 +5126,7 @@ function reviewLegacy(day, workouts) {
         ];
         $("toolGrid").innerHTML=groups.map(([heading,items])=>'<section><h2>'+heading+'</h2>'+
           items.map(([title,desc,action])=>btn(title+'<small'+(title==="Quick log"?' id="quickLabel"':'')+'>'+desc+'</small>',action,"")).join("")+'</section>').join("");
-        toolsView("home");
+        toolsView(location.hash==="#log"?"log":"home");
       }
       const cloud = $("cloud");
       let busySync = false,
@@ -5258,6 +5258,7 @@ function reviewLegacy(day, workouts) {
             await callCloud("/login", "POST", { code });
             input.form.reset();
             closeBox();
+            if(managed&&location.hash==="#signin-food"){location.replace("/log/");return}
             await startCloud();
             if (session && managed && location.hash==="#hevy") hevyPush();
           } catch (err) {
@@ -5296,6 +5297,7 @@ function reviewLegacy(day, workouts) {
             try {
               await callCloud("/login", "POST", { code: $("access").value });
               closeBox();
+              if(managed&&location.hash==="#signin-food"){location.replace("/log/");return}
               await startCloud();
             } catch (e) {
               if ($("cloudError")) $("cloudError").textContent = e.message;
@@ -5429,6 +5431,7 @@ function reviewLegacy(day, workouts) {
           }
         }
       }
+      let directChat=managed&&location.hash==="#log";
       async function startCloud() {
         try {
           const a = await callCloud("/capabilities");
@@ -5446,6 +5449,14 @@ function reviewLegacy(day, workouts) {
           await Promise.all([syncNow(), refreshProgramme()]);
           if(session && !online && db.defaultAI && services.some(p=>p.id===db.defaultAI.id&&p.model===db.defaultAI.model)){
             provider=db.defaultAI.id;model=db.defaultAI.model;online=db.ai=true;draw()
+          }
+          if(session && directChat && !$("modal").open){
+            directChat=false;
+            if((!online || provider!=="openrouter") && services.some(p=>p.id==="openrouter")){
+              show("Choose a chat provider",coachSettings());
+              $("aiChoice").value="openrouter";
+              describeChoice();
+            }
           }
           await checkHevy();
         } catch {
@@ -5478,7 +5489,8 @@ function reviewLegacy(day, workouts) {
           .catch(() => warn("Offline installation unavailable."));
       if(managed)mountTools();
       startCloud().then(() => {
-        if (!session) passwordPanel(!managed||!["#signin","#hevy"].includes(location.hash));
+        if(!session && managed && ["#signin-food","#log"].includes(location.hash))cloudPanel();
+        else if (!session) passwordPanel(!managed||!["#signin","#hevy"].includes(location.hash));
         else if(managed && location.hash==="#hevy") hevyPush();
         connectionState();
       });
