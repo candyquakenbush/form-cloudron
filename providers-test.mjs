@@ -259,14 +259,11 @@ let coach=base,ref=reference,providerCitation=citation,nSearch=0,nCoach=0,mode="
 const webHandler=handler({...env,OPENROUTER_MODEL:route,OPENROUTER_IMAGES:"true"},async(url,opts)=>{
   const body=JSON.parse(opts.body);
   const respond=message=>Response.json({choices:[{finish_reason:"stop",message}]});
-  if(!body.tools){nCoach++;return respond({content:JSON.stringify(coach)})}
+  if(!body.plugins?.some(p=>p.id==="web")){nCoach++;return respond({content:JSON.stringify(coach)})}
   nSearch++;
   assert(!opts.body.includes("PRIVATE"));
   assert.equal(url,"https://openrouter.ai/api/v1/chat/completions");
-  assert.equal(body.tools[0].type,"openrouter:web_search");
-  assert.equal(body.tools[0].parameters.max_uses,1);
-  assert.equal(body.tools[0].parameters.max_total_results,3);
-  assert.deepEqual(body.tools[0].parameters.allowed_domains,["tesco.com"]);
+  assert.deepEqual(body.plugins,[{id:"web",engine:"exa",max_results:3,include_domains:["tesco.com"]}]);
   if(mode==="network")throw Error("private credentials");
   if(mode==="limit")return new Response("",{status:429});
   if(mode==="invalid")return respond({content:"Sorry."});
