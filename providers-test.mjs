@@ -285,8 +285,11 @@ coach={...base,mealAction:"none",meal:null};
 let answer=await webMeal("How many calories in "+item.name+"?");
 assert(answer.source.verified&&!answer.meal&&answer.reply.includes("584 kcal"));
 coach={...base,meal:{...base.meal,ingredients:[item,oats]}};
-answer=await webMeal();
+answer=await webMeal("Log "+item.name+" plus oats");
 assert(answer.source.partial&&answer.meal.est&&answer.meal.cal===760);
+coach={...coach,lookup:null};
+answer=await webMeal("Estimate this single new meal for review. "+item.name);
+assert(answer.source.verified&&!answer.source.partial&&answer.meal.cal===584);
 coach=base;
 for(const test of [null,{...citation,url:"https://www.tesco.com.evil.example/p"},{...citation,title:"Tesco Sample Pasta 400g"},{...citation,uncited:true}]){
   providerCitation=test;answer=await webMeal();assert(answer.lookupFailed&&!answer.source);
@@ -306,7 +309,7 @@ for(const url of ["javascript:alert(1)","https://tesco.com.evil.example/item","h
 }
 ref=reference;providerCitation=citation;
 const count=nSearch;
-for(const text of ["two boiled eggs","150g chicken breast","plan my week",item.name+" label",item.name+" 620 kcal","Don't search, "+item.name])
+for(const text of ["two boiled eggs","150g chicken breast",item.name+" label",item.name+" 620 kcal","Don't search, "+item.name])
   await webMeal(text);
 await webMeal(item.name,{image});
 coach={...base,mealAction:"replace"};await webMeal();

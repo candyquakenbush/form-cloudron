@@ -202,14 +202,15 @@ export function handler(env = process.env, remote = fetch) {
                 draft.source=source;
                 return send(200,draft);
               }
-              ans.meal.ingredients[target.index]=item;
+              if(target.whole){ans.meal.ingredients=[item];delete draft.ingredientNumber}
+              else ans.meal.ingredients[target.index]=item;
               source.partial=ans.meal.ingredients.length>1;
               if(!source.partial)ans.meal.title=item.name.slice(0,160);
               draft.source=source;
             }else draft.lookupFailed=found?.reason||"No reliable match for this product and portion.";
           }
         }
-        if (structured && ans.meal != null) {
+        if ((structured||draft.source) && ans.meal != null) {
           if (draft.mealAction==="replace" && draft.ingredientNumber==null &&
               summary.savedMeals?.[draft.mealNumber-1]?.ingredients?.some(i=>i.stated_kcal!=null)) {
             draft.reviewReplacement=true;
@@ -241,7 +242,7 @@ export function handler(env = process.env, remote = fetch) {
           )
         ) {
           const { title, cal, pro } = ans.meal;
-          draft.meal = structured ? ans.meal : { title, cal, pro };
+          draft.meal = structured||draft.source ? ans.meal : { title, cal, pro };
           draft.editLast = ans.editLast === true;
           if(draft.source){
             draft.meal.source=draft.source;

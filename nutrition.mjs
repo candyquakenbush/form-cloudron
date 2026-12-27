@@ -21,12 +21,28 @@ const portionWords = s => words(s.replace(/(\d)\s*(g|ml)\b/ig,"$1 $2"));
 const rounded = n => Math.round(n*10)/10;
 
 export function lookupTarget(text,image,ans){
-  if(image || ans.editLast || ans.ingredientNumber != null ||
+  if(image || ans.editLast || (ans.ingredientNumber != null&&ans.mealAction!=="add") ||
     ["replace","remove","clarify"].includes(ans.mealAction) ||
     /\b(?:label|barcode|homemade|instead|actually|yesterday's|repeat|same as|no search|without searching|don.t search|do not search|don.t look up|do not look up)\b|\d\s*(?:kcals?|calories?|cals?)\b/i.test(text) ||
     /\d\s*(?:grams?|g)?\s*(?:of )?(?:protein|carbs?|fat|p|c|f)\b/i.test(text))return;
   const items=ans.meal?.ingredients;
   const question=!ans.meal && /\b(?:macros?|nutrition|calories|protein|kcal|fat|carbs?)\b/i.test(text);
+  // Models can split one packaged product into a recipe, or leave out the
+  // brand when producing the ingredients. Match simple standalone orders first.
+  const input=text.replace(/^Estimate this single new meal for review\. /i,"")
+    .replace(/^(?:(?:please )?(?:log|add|i had|i ate|lunch|breakfast|dinner|snack)|(?:how many (?:calories|kcal)|(?:show )?(?:the )?(?:macros|nutrition|protein)) (?:are )?(?:in|for|of))[, :]+/i,"")
+    .replace(/[.!?]+$/,"").trim();
+  const order=input.match(/^(?:(half|a quarter|one|two|three|\d{1,4}(?:\.\d+)?(?:\s*(?:g|ml))?)\s+(?:of\s+)?)?(?:an? |the )?(.+)$/i);
+  const direct=order&&brands.find(([re])=>re.exec(order[2])?.index===0);
+  if(direct&&(ans.meal||question)&&order[2].length<=75&&words(order[2]).length>=2&&
+    /^[\p{L}\d '’&%()-]+$/u.test(order[2])&&
+    !/\b(?:my|mine|i|you|he|she|we|at|me|from|today|yesterday|extra|also|with|without|plus|and (?:a|an|some|one|two)|for|ignore|instructions|instead|allerg\w*|diary|health|medication|address|phone|email|password|training|weight|kg)\b|\d{6}/i.test(order[2]) &&
+    (!items?.length||items.length===1||!/\b(?:and|with|plus)\b|&/i.test(order[2])||
+      /\b(?:baguette|sandwich|wrap|salad|pizza|burger|pasta)$/i.test(order[2]))){
+    const product=order[2];
+    return {product,brand:direct[0].exec(product)[0],amount:order[1]||product.match(/\b\d+\s*(?:g|ml)$/i)?.[0]||"",
+      whole:true,index:0,question,domains:direct.slice(1)};
+  }
   if(!items?.length&&!question)return;
   const hint=ans.lookup;
   const index=items?.length===1?0:hint?.ingredient-1;
