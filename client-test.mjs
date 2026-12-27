@@ -460,3 +460,24 @@ manage(`
   assert.equal($("workspace").hidden,true);
 `);
 console.log("Hosted settings, local logging, planning and disconnected state passed");
+
+const hookDevice=device("/manage/");
+await new Promise(resolve=>setImmediate(resolve));
+await hookDevice(`(async()=>{
+ location.origin="https://test.example.invalid";
+ callCloud=async(path,method,{action})=>{
+   assert.equal(path,"/hevy-push");assert.equal(method,"POST");
+   return action==="enable"?{secret:"sample-token"}:{enabled:false};
+ };
+ await hevyPush();
+ assert($("sheet").innerHTML.includes("Create token"));
+ await hevyPush("enable");
+ assert.equal($("hookURL").value,location.origin+"/hevy-webhook");
+ assert.equal($("hookToken").value,"sample-token");
+ assert(!$("sheet").innerHTML.includes("sample-token"));
+ let copied;
+ navigator.clipboard={writeText:async v=>{copied=v}};
+ await copyHook({},"hookToken");
+ assert.equal(copied,"sample-token");
+})()`);
+console.log("Webhook setup and copying passed");

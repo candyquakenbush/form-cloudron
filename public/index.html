@@ -4358,6 +4358,37 @@ function reviewLegacy(day, workouts) {
         draw();
         closeBox();
       }
+      async function hevyPush(action="status") {
+        if (action==="disable" && !confirm("Stop accepting Hevy notifications? Nightly checks will continue.")) return;
+        if (action==="rotate" && !confirm("Replace the current token? Update it in Hevy too.")) return;
+        try {
+          const state=await callCloud("/hevy-push","POST",{action:action==="rotate"?"enable":action});
+          const stamp=t=>new Date(t).toLocaleString("en-GB",{timeZone:"Europe/London"});
+          const url=location.origin+"/hevy-webhook";
+          const status=state.failed?"Last refresh failed. Check the Hevy connection.":
+            state.checked?"Last verified refresh · "+stamp(state.checked)+" UK":
+            state.received?"Notification received. Checking workouts…":"Waiting for the first notification.";
+          show("Hevy notifications",
+            "<p>In Hevy’s developer settings, add this webhook URL and the separate auth token. Keep your API key private.</p>"+
+            '<label>Webhook URL<input readonly id="hookURL"></label>'+btn("Copy URL","copyHook(this,'hookURL')")+
+            (state.secret?'<label>Auth token · shown once<input type="password" readonly id="hookToken" autocomplete="off"></label>'+
+              btn("Copy token","copyHook(this,'hookToken')")+
+              "<p>Paste it into Hevy before closing. The next saved workout will trigger a check.</p>":
+             state.enabled?"<p>"+esc(status)+"</p>"+btn("Replace token","hevyPush('rotate')")+btn("Disable","hevyPush('disable')"):
+             btn("Create token","hevyPush('enable')"))+
+            '<p class="sub">Nightly sync and dashboard refresh work separately.</p>');
+          $("hookURL").value=url;
+          if(state.secret){
+            const field=$("hookToken");
+            field.value=state.secret;
+            $("modal").addEventListener("close",()=>{field.value=""},{once:true});
+          }
+        } catch { warn("Check your diary sign-in and Hevy connection."); }
+      }
+      async function copyHook(button,id) {
+        try {await navigator.clipboard.writeText($(id).value);button.textContent="Copied";}
+        catch {warn("Allow clipboard access to copy this field.");}
+      }
       function settings() {
         show(
           "Settings & data",
@@ -4370,7 +4401,7 @@ function reviewLegacy(day, workouts) {
             btn("Coach memory", "notebook()") +
             btn("Export data", "backup()") +
             btn("Restore backup", "$('file').click()") +
-            (sync ? btn("Fetch Hevy", "refreshH()") : "") +
+            (sync ? btn("Fetch Hevy", "refreshH()") + btn("Hevy notifications","hevyPush()") : "") +
             "</div>" +
             "<h3>Neon Programming</h3><p>" +
             (lastUpload
@@ -5228,6 +5259,7 @@ function reviewLegacy(day, workouts) {
             input.form.reset();
             closeBox();
             await startCloud();
+            if (session && managed && location.hash==="#hevy") hevyPush();
           } catch (err) {
             error.textContent =
               err.message +
@@ -5446,7 +5478,8 @@ function reviewLegacy(day, workouts) {
           .catch(() => warn("Offline installation unavailable."));
       if(managed)mountTools();
       startCloud().then(() => {
-        if (!session) passwordPanel(!managed||location.hash!=="#signin");
+        if (!session) passwordPanel(!managed||!["#signin","#hevy"].includes(location.hash));
+        else if(managed && location.hash==="#hevy") hevyPush();
         connectionState();
       });
     </script>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { randomBytes, createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { makeDiary, serve } from "./edge.mjs";
+import { hevyAlarm, makeDiary, serve } from "./edge.mjs";
 const origin = "https://test.example.invalid";
 const env = {
   FORM_ORIGIN: origin,
@@ -302,7 +302,35 @@ console.log(
  assert.equal(save.status,200);
  const view=async()=> (await call("/dashboard?date="+day)).json();
  assert.equal((await view()).recent.length,0);
- assert.equal((await (await call("/sync-hevy",{})).json()).changed,true);
+ let alarm=null;
+ Object.assign(mem,{getAlarm:()=>alarm,setAlarm:t=>alarm=t,delete:k=>db.delete(k)});
+ const setup=(action,headers)=>call("/hevy-push",{action},headers);
+ assert.equal((await setup("enable",{cookie:""})).status,401);
+ assert.equal((await setup("enable",{origin:"https://other.invalid"})).status,403);
+ const {secret}=await (await setup("enable")).json();
+ assert.match(secret,/^[a-f0-9]{64}$/);
+ const notify=authorization=>serve(new Request(origin+"/hevy-webhook",{method:"POST",headers:{authorization},body:'{"title":"Untrusted"}'}),env);
+ assert.equal((await notify("a".repeat(64))).status,401);
+ assert.equal(alarm,null);
+ assert.equal((await notify(secret)).status,200);
+ assert(alarm);
+ const due=alarm;
+ assert.equal((await notify("Bearer "+secret)).status,200);
+ assert.equal(alarm,due);
+ assert.equal((await view()).recent.length,0);
+ await assert.rejects(hevyAlarm(env,mem,async()=>new Response(null,{status:503})));
+ assert.equal((await (await setup("status")).json()).failed,true);
+ db.set("owner-v1",{key:env.FORM_KEY});
+ await hevyAlarm({...env,FORM_KEY:undefined},mem,provider);
+ const result=await (await setup("status")).json();
+ assert(result.checked && result.received && !result.failed && !result.secret && !result.digest);
+ const tag=(await (await call("/records")).json()).tag;
+ await hevyAlarm(env,mem,provider);
+ assert.equal((await (await call("/records")).json()).tag,tag);
+ await setup("disable");
+ assert.equal((await notify(secret)).status,401);
+ await hevyAlarm(env,mem,()=>assert.fail("Disabled"));
+ console.log("Hevy push authentication, retries, idempotence and revocation passed");
  const updated=await view();
  assert.equal(updated.day.date,day);
  assert.equal(updated.week.groups[0].done,1);

@@ -94,5 +94,9 @@ export default {
         "Test workout"
     )
       throw Error("feed");
+    const {secret}=await (await send("/hevy-push","POST",{action:"enable"})).json();
+    const hook=await app.fetch(new Request(origin+"/hevy-webhook",{method:"POST",headers:{authorization:secret}}),env);
+    if(hook.status!==200) throw Error("Hevy alarm scheduling "+hook.status);
+    await send("/hevy-push","POST",{action:"disable"});
   },
 };

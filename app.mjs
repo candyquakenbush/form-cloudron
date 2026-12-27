@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {completed,weightTrend,recommend,describe} from "./diary-view.mjs";
 import {planSchema,readPlan,editPlan} from "./plans.mjs";
-import { timingSafeEqual, createHash, createHmac } from "node:crypto";
+import { randomBytes, timingSafeEqual, createHash, createHmac } from "node:crypto";
 import { weeklyOverview, reviewedDay } from "./overview.mjs";
-import { fetchHevy } from "./hevy.mjs";
+import { syncHevy } from "./hevy.mjs";
 import { handler, calculateMeal } from "./api.mjs";
 
 export function createApp(env, store, feed, remote = fetch) {
@@ -167,20 +167,23 @@ export function createApp(env, store, feed, remote = fetch) {
         return send(200, { ...view, hevyEnabled: !!env.HEVY_API_KEY });
       }
       if (path === "/sync-hevy" && req.method === "POST" && env.HEVY_API_KEY) {
-        const latest = await fetchHevy(env.HEVY_API_KEY, remote);
-        // Read after the provider responds. Never replay stale diary data.
-        const rec = await store.read();
-        if (!rec) return send(409, {});
-        const old = rec.data.h || [];
-        const merged = latest.concat(old.filter(x => !latest.some(y =>
-          x.id && y.id ? x.id === y.id : x.date === y.date && x.title === y.title
-        )));
-        const changed = JSON.stringify(merged) !== JSON.stringify(old);
-        if (changed) {
-          rec.data.h = merged;
-          await store.write(rec.data, rec.tag);
+        return send(200, await syncHevy(env.HEVY_API_KEY, store, remote));
+      }
+      if (path === "/hevy-push" && env.pluginStore && env.HEVY_API_KEY && req.method === "POST") {
+        const {action} = await json(256);
+        const db = env.pluginStore;
+        if (action === "enable") {
+          const secret = randomBytes(32).toString("hex");
+          await db.put("hevy-push", {digest: hash(secret).toString("hex")});
+          return send(200, {secret});
         }
-        return send(200, { changed });
+        if (action === "disable") {
+          await db.delete("hevy-push");
+          return send(200, {enabled:false});
+        }
+        if (action !== "status") return send(400, {});
+        const config = await db.get("hevy-push");
+        return send(200, {enabled:!!config, received:config?.received, checked:config?.checked, failed:config?.failed});
       }
       if(path==="/diary-link" && env.pluginStore){
         const linked=await env.pluginStore.get("chat-link");

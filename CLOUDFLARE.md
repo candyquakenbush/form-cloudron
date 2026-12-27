@@ -62,3 +62,19 @@ at read time and are never stored.
 For the reconciled account use completed in each training date. Original
 imports and notes remain available through training_history. Weight means
 use measured seven-day blocks with equal weight per sampled block.
+
+### Optional Hevy notifications
+
+With HEVY_API_KEY already set, sign in at /manage/#hevy. Create a token
+and copy the displayed webhook URL and token to your personal Hevy developer
+settings. Use the auth token field, never a URL parameter. Do not use your
+API key as the webhook token. If another integration occupies the webhook
+slot, check before replacing it. Replacing or disabling the token in Tits
+invalidates the old one. Remove the subscription in Hevy when disconnecting.
+
+Each authorised POST wakes the diary's Durable Object. Its alarm fetches the
+latest ten workouts from Hevy using the existing server key. Notification
+bodies are ignored. Repeated deliveries merge by workout ID. This does not
+purge deleted workouts or reconcile edits outside that window. Return to
+/manage/#hevy to check the last refresh. The Mac nightly check and dashboard
+refresh remain independent.

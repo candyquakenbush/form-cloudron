@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Buffer } from "node:buffer";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { syncHevy } from "./hevy.mjs";
 import { codec } from "./seal.mjs";
 import { createApp } from "./app.mjs";
 
@@ -61,6 +62,24 @@ export function makeDiary(env, storage, remote = fetch) {
   );
   return async (request) => {
     const url = new URL(request.url);
+    // Personal Hevy notifications are wake-ups only. Never trust submitted workout data.
+    if (url.pathname === "/hevy-webhook") {
+      if (request.method !== "POST" || url.origin !== env.FORM_ORIGIN || !env.HEVY_API_KEY)
+        return error(403, "Unavailable");
+      const token = request.headers.get("authorization")?.match(/^(?:Bearer )?([a-f0-9]{64})$/i)?.[1];
+      if (!token) return error(401, "Unauthorised");
+      const fingerprint = digest(token);
+      const accepted = await storage.transaction(async tx => {
+        const config = await tx.get("hevy-push");
+        if (!config || config.digest !== fingerprint) return false;
+        // Coalesce duplicate deliveries and acknowledge before calling Hevy.
+        const now = Date.now();
+        if (!(await tx.getAlarm())) await tx.setAlarm(now + 1000);
+        await tx.put("hevy-push", {...config, received:now});
+        return true;
+      });
+      return accepted ? info({ok:true}) : error(401, "Unauthorised");
+    }
     const req = {
       url: url.pathname,
       date: url.searchParams.get("date"),
@@ -104,6 +123,8 @@ const files = new Set([
 const routes = new Set([
   "/dashboard",
   "/sync-hevy",
+  "/hevy-push",
+  "/hevy-webhook",
   "/setup",
   "/login",
   "/logout",
@@ -273,4 +294,25 @@ export function personalDiary(env, storage) {
       },
     );
   };
+}
+
+// Alarm failures are retried by Cloudflare. Only update status for the same subscription.
+export async function hevyAlarm(env, storage, remote = fetch) {
+  const config = await storage.get("hevy-push");
+  if (!config) return;
+  const mark = (status) => storage.transaction(async tx => {
+    const current = await tx.get("hevy-push");
+    if (current?.digest === config.digest)
+      await tx.put("hevy-push", {...current, ...status});
+  });
+  try {
+    const key = env.FORM_KEY || (await storage.get("owner-v1"))?.key;
+    if (!key || !env.HEVY_API_KEY) throw Error("Missing configuration");
+    const store = encryptedStore({...env, FORM_KEY:key}, storage);
+    await syncHevy(env.HEVY_API_KEY, store, remote);
+    await mark({checked:Date.now(), failed:false});
+  } catch {
+    await mark({failed:true});
+    throw Error("Hevy refresh failed");
+  }
 }

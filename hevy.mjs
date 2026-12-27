@@ -27,3 +27,20 @@ export async function fetchHevy(key, remote) {
   });
   return convert(await response.json());
 }
+
+export async function syncHevy(key, store, remote = fetch) {
+  const latest = await fetchHevy(key, remote);
+  // Read after the provider responds. Never replay stale diary data.
+  const rec = await store.read();
+  if (!rec) throw Object.assign(Error("Missing diary"), {status:409});
+  const old = rec.data.h || [];
+  const merged = latest.concat(old.filter(x => !latest.some(y =>
+    x.id && y.id ? x.id === y.id : x.date === y.date && x.title === y.title
+  )));
+  const changed = JSON.stringify(merged) !== JSON.stringify(old);
+  if (changed) {
+    rec.data.h = merged;
+    await store.write(rec.data, rec.tag);
+  }
+  return { changed };
+}
