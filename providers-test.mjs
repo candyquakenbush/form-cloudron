@@ -276,8 +276,10 @@ for(const prefix of ["Log ","Estimate this single new meal for review. "]){
   assert(a.source.verified);assert.equal(a.meal.est,false);assert.equal(a.source.url,citation.url);
 }
 assert.equal(nSearch,2);
+providerCitation={...citation,url:"https://www.tesco.com/shop/products/sample",uncited:true};
 coach={...base,lookup:{...lookup,portion:"half"}};
 assert.equal((await webMeal("I ate half a "+item.name)).meal.cal,292);
+providerCitation=citation;
 coach={...base,mealAction:"none",meal:null};
 let answer=await webMeal("How many calories in "+item.name+"?");
 assert(answer.source.verified&&!answer.meal&&answer.reply.includes("584 kcal"));
@@ -288,7 +290,7 @@ coach={...coach,lookup:null};
 answer=await webMeal("Estimate this single new meal for review. "+item.name);
 assert(answer.source.verified&&!answer.source.partial&&answer.meal.cal===584);
 coach=base;
-for(const test of [null,{...citation,url:"https://www.tesco.com.evil.example/p"},{...citation,title:"Tesco Sample Pasta 400g"},{...citation,uncited:true}]){
+for(const test of [null,{...citation,url:"https://www.tesco.com.evil.example/p"},{...citation,title:"Tesco Sample Pasta 400g"},{...citation,uncited:true,content:""}]){
   providerCitation=test;answer=await webMeal();assert(answer.lookupFailed&&!answer.source);
   assert.equal(answer.meal.cal,520);
 }
