@@ -2557,7 +2557,7 @@
         return mealLabel(m)+"\n"+m.ingredients.map(i=>{
           const kcal=i.stated_kcal??(4*i.protein_g+4*i.carbs_g+9*i.fat_g);
           return '• '+i.name+' · '+Number(kcal.toFixed(2))+' kcal · '+i.protein_g+' g protein'+
-            (i.stated_kcal!=null?' (supplied kcal)':'');
+            (i.stated_kcal!=null?(m.source?' (listed kcal)':' (supplied kcal)'):'');
         }).join("\n");
       }
       function choices(title,items,explanation=""){
@@ -2640,6 +2640,7 @@
         const deleting=/\b(delete|remove|erase|unlog|take out|drop the duplicate)\b/i.test(text);
         const summary=/\b(break ?down|itemise|show (?:my |the )?(?:calories|meals|macros))\b/i.test(text);
         if(!deleting&&!summary)return false;
+        if(!deleting&&online&&provider==="openrouter"&&/\b(?:for|of|in)\s+(?!my |today|yesterday|last |the diary|this (?:day|week))/i.test(text))return false;
         if(deleting&&/\b(exercise|swap|programme|routine|plan|ingredient|from (?:the |my )?(?:meal|breakfast|lunch|dinner|salad|sandwich))\b/i.test(text))return false;
         if(deleting&&/\b(don.t|do not|never|should|why|what if)\b/i.test(text))return false;
         if(summary&&!deleting&&/\b(training|workout|wod|gym|sets?|reps?|plan|programming)\b/i.test(text))return false;
@@ -2694,7 +2695,7 @@
           const ix=a.replaceIndex??(a.editLast?d.meals.length-1:d.meals.length);
           if(!Number.isInteger(ix)||ix<0||ix>d.meals.length)return say("That meal is no longer available.");
           if(ix<d.meals.length)text+=" · "+d.meals[ix].cal+" → "+a.meal.cal+" kcal";
-          d.meals.splice(ix,1,{...a.meal,est:true});
+          d.meals.splice(ix,1,{...a.meal,est:a.meal.est??true});
         }
         if(a.weight)db.weights[k]=a.weight;
         if(a.wurq)attachWurq(k,a.wurq);
@@ -2720,7 +2721,7 @@
           undoEntry=null;$("undoLog").hidden=true;
           return;
         }
-        say(text+(a.meal?'\n'+a.meal.title+' · '+a.meal.cal+' kcal · '+a.meal.pro+' g protein':''));
+        say(text+(a.meal&&!a.source?'\n'+a.meal.title+' · '+a.meal.cal+' kcal · '+a.meal.pro+' g protein':''));
         $("undoLog").hidden=false;
       }
       function updatePhone() {
@@ -2862,6 +2863,16 @@
         }).observe(transcript);
       let firstShown = 0,
         loadingOlder = false;
+      function foodSource(s) {
+        if(!s)return "";
+        try{
+          const url=new URL(s.url);
+          if(url.protocol!=="https:"||url.username||url.password)return "";
+          const label=s.partial?"Ingredient source · meal estimated":s.verified?"Verified kcal & protein":"Web estimate";
+          return '<small style="display:block;overflow-wrap:anywhere;margin-top:6px">'+label+(s.partial?' · '+esc(s.basis):'')+
+            '<a style="display:flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline" target="_blank" rel="noopener noreferrer" href="'+esc(url.href)+'">'+esc(url.hostname.replace(/^www\./,""))+' ↗</a></small>';
+        }catch{return ""}
+      }
       function bubbles(rows) {
         return rows
           .map(
@@ -2869,7 +2880,7 @@
               '<div class="bubble ' +
               (m.user ? "mine" : "") +
               '">' +
-              esc(m.text) +
+              esc(m.text) + foodSource(m.source) +
               "</div>",
           )
           .join("");
@@ -3098,8 +3109,8 @@
         D().train = !training(day);
         commit();
       }
-      function say(text, user = false) {
-        db.chat.push({ text, user, date: day });
+      function say(text, user = false, source) {
+        db.chat.push({ text, user, date: day, ...(source?{source}:{}) });
         save();
         draw(user);
       }
@@ -3626,7 +3637,7 @@
                   m.cal +
                   " kcal · " +
                   m.pro +
-                  " g</small></div>" +
+                  " g</small>" + foodSource(m.source) + "</div>" +
                   btn("Edit", "meal(" + i + ")") +
                   "</div>",
               )
@@ -3670,7 +3681,7 @@
               ? '<button type=button class=danger onclick="closeBox();removeEntry(entries(day)['+i+'])">Move to bin</button>'
               : "") +
             "</form><small style='white-space:pre-line'>" +
-            esc(m.ingredients?.length?breakdown(m):m.parts) +
+            foodSource(m.source) + esc(m.ingredients?.length?breakdown(m):m.parts) +
             "</small>",
         );
         $("mf").onsubmit = (e) => {
@@ -3682,6 +3693,7 @@
             est: !!+$("est").value,
           };
           if(i>=0&&obj.cal===m.cal&&obj.pro===m.pro)obj={...m,...obj};
+          if(obj.source&&(obj.title!==m.title||obj.est!==m.est))delete obj.source;
           D().meals.splice(i < 0 ? D().meals.length : i, i < 0 ? 0 : 1, obj);
           commit();
           say("Saved " + obj.title + ". " + left());
@@ -4326,7 +4338,7 @@ function reviewLegacy(day, workouts) {
         $("aiHelp").textContent =
           (p.images ? "Text and photos" : "Text only") +
           (p.id === "openrouter"
-            ? " · OpenRouter may forward requests to other model hosts."
+            ? " · OpenRouter may forward requests to other model hosts. Named foods can trigger a paid web search for the product and portion."
             : "");
         $("aiApply").textContent =
           p === selectedAI() ? "In use" : "Use " + p.name;
@@ -4922,8 +4934,11 @@ function reviewLegacy(day, workouts) {
           return;
         }
         if(!image&&!a.log&&!a.meal&&!a.weight&&!a.wurq)a.reply=setAdvice(text,summary.weeklyWorkingSets,a.reply);
-        say(a.reply + (a.servedBy === "google/gemini-2.5-flash-lite"
-          ? "\n\nAnswered by Gemini 2.5 Flash-Lite (fallback)." : ""));
+        const note=a.lookupFailed?a.lookupFailed+" AI estimate only.\n":
+          a.meal&&provider==="openrouter"&&!a.source&&a.meal.est!==false&&!image&&a.mealAction==="add"&&
+            !a.meal.ingredients?.some(i=>i.stated_kcal!=null)?"AI estimate · ":"";
+        say(note+a.reply + (a.servedBy === "google/gemini-2.5-flash-lite"
+          ? "\n\nAnswered by Gemini 2.5 Flash-Lite (fallback)." : ""),false,a.source);
         const loggable=a.meal||a.weight||a.log||a.wurq;
         if(!loggable||a.mealAction==="clarify")return;
         if(/^(?:should|what if|can i|if i|i might|i plan|i may|how many|how much|don.t log|do not log)/i.test(text)||/\b(?:draft|test|without saving|don.t (?:log|save|add)|do not (?:save|log|add))\b/i.test(text))return;

@@ -4,6 +4,7 @@ import {planSchema,readPlan,editPlan} from "./plans.mjs";
 import { randomBytes, timingSafeEqual, createHash, createHmac } from "node:crypto";
 import { weeklyOverview, reviewedDay } from "./overview.mjs";
 import { syncHevy } from "./hevy.mjs";
+import { cleanSource } from "./nutrition.mjs";
 import { handler, calculateMeal } from "./api.mjs";
 
 export function createApp(env, store, feed, remote = fetch) {
@@ -165,7 +166,7 @@ export function createApp(env, store, feed, remote = fetch) {
       if (path === "/quick-meal" && ["GET","POST"].includes(req.method)) {
         const input=req.method==="POST"?await json(24000):undefined;
         const result=await quickMeal(store,input,london());
-        return send(200,{...result,meals:result.meals.map(({position,title,cal,pro})=>({position,title,cal,pro})),
+        return send(200,{...result,meals:result.meals.map(({position,title,cal,pro,source})=>({position,title,cal,pro,source:cleanSource(source)})),
           openrouter:!!(env.OPENROUTER_API_KEY&&env.OPENROUTER_MODEL)});
       }
       if (path === "/dashboard" && req.method === "GET") {
@@ -292,6 +293,12 @@ async function quickMeal(store, input, today) {
       if(!input.estimate||!item||item.cal!==cal||item.pro!==pro||item.carbs!==meal.carbs||item.fat!==meal.fat)
         reject(400,"Check the ingredient totals.");
       meal.ingredients=item.ingredients;
+    }
+    if(input.estimate&&ingredients&&input.meal.source){
+      const source=cleanSource(input.meal.source);
+      if(!source)reject(400,"Check the nutrition source.");
+      meal.source=source;
+      meal.est=!source.verified||source.partial;
     }
     if(input.repeat!==true&&meals.some(m=>m.cal===cal&&m.pro===pro))
       reject(409,"These amounts already appear today. Check before adding another.");
@@ -798,7 +805,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
   const active=day.train??(day.sessions?.some(s=>s.attendance==="confirmed")||!!day.neon?.length||["Done","Gym","Class"].includes(day.status)||
     (!day.status&&(index ? index.hevy.has(k)||index.wurq.has(k) : db.h?.some(w=>w.date===k)||db.wu?.some(w=>w.date===k))));
   const sum=field=>Math.round(meals.reduce((n,m)=>n+m[field],0)*100)/100;
-  const nutrition={date:k,revision,meals:overview ? undefined : meals.map(({title,cal,pro,carbs,fat,ingredients},i)=>({position:i+1,title,cal,pro,carbs,fat,ingredients})),
+  const nutrition={date:k,revision,meals:overview ? undefined : meals.map(({title,cal,pro,carbs,fat,ingredients,source},i)=>({position:i+1,title,cal,pro,carbs,fat,ingredients,...(source?{source}: {})})),
     total:{kcal:sum("cal"),protein_g:sum("pro"),carbs_g:meals.every(m=>Number.isFinite(m.carbs))?sum("carbs"):null,fat_g:meals.every(m=>Number.isFinite(m.fat))?sum("fat"):null},
     target:{kcal:db.targets[active?0:1],protein_g:db.targets[2]}};
   if(!overview)return nutrition;

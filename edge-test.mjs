@@ -126,7 +126,16 @@ assert.equal((await call("/quick-meal",{...payload,revision:phone.revision})).st
 const removed=await (await call("/quick-meal",{action:"undo",date:phone.date,revision:phone.revision,position:1})).json();
 assert.equal(removed.meals.length,0);
 assert.equal((await (await call("/records")).json()).data.bin[0].value.title,"Soup");
-assert.equal((await put(removed.revision)).status,200);
+const labelled={...payload,revision:removed.revision,estimate:true,meal:{...payload.meal,
+  ingredients:[{name:"Soup",stated_kcal:321,protein_g:19.5,carbs_g:null,fat_g:null}],
+  source:{verified:true,basis:"One pot",url:"https://www.tesco.com/products/sample",partial:false}}};
+assert.equal((await call("/quick-meal",{...labelled,meal:{...labelled.meal,source:{...labelled.meal.source,url:"javascript:alert(1)"}}})).status,400);
+const lookedUp=await (await call("/quick-meal",labelled)).json();
+assert.deepEqual(lookedUp.meals[0].source,labelled.meal.source);
+const storedMeal=(await (await call("/records")).json()).data.days[before.date].meals[0];
+assert.equal(storedMeal.est,false);
+assert.deepEqual(storedMeal.source,labelled.meal.source);
+assert.equal((await put(lookedUp.revision)).status,200);
 console.log("Phone macros, access isolation, replay, missing macros and bin passed");
 const { uploadKey } = await (await call("/wodboard/pair", {})).json();
 const key = new Date().toISOString().slice(0, 10);

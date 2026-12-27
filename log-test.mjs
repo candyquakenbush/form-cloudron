@@ -7,11 +7,11 @@ const elements={},requests=[];
 const storage={getItem(){},removeItem(){}};
 const env=vm.createContext({
   document:{addEventListener(){},createElement(){return {}},getElementById:id=>elements[id]??={value:"",replaceChildren(){},append(){}}},
-  window:{addEventListener(){}},location:{hash:"#draft="+encodeURIComponent("Lunch, 620 calories and 40 grams of protein.")},
+  URL,window:{addEventListener(){}},location:{hash:"#draft="+encodeURIComponent("Lunch, 620 calories and 40 grams of protein.")},
   history:{replaceState(a,b,url){assert.equal(url,"/log/")}},sessionStorage:storage,localStorage:storage,
   fetch:async (path,options)=>{
     requests.push([path,options.body&&JSON.parse(options.body)]);
-    const estimate={title:"Toast",cal:220,pro:5};
+    const estimate={title:"Toast",cal:220,pro:5,source:{verified:true,url:"https://www.tesco.com/products/sample",basis:"2 slices"}};
     const state={date:"2025-05-11",openrouter:true,meals:[],revision:"revision",total:{kcal:0,protein_g:0},target:{kcal:2400,protein_g:120}};
     if(path==="/coach")return Response.json({meal:estimate,mealAction:"add"});
     if(options.body&&JSON.parse(options.body).action==="add")state.meals.push(JSON.parse(options.body).meal);
@@ -38,6 +38,9 @@ assert.equal(requests[2][0],"/coach");
 assert.equal(requests[2][1].provider,"openrouter");
 assert(!JSON.stringify(requests[2]).includes("Lunch"));
 assert.match(elements.preview.textContent,/220 kcal/);
+assert.match(elements.preview.textContent,/Verified/);
+assert.equal(elements.credit.textContent,"2 slices");
+assert.equal(elements.credit.hidden,false);
 await send();
 assert.equal(requests[3][1].estimate,true);
 elements.food.value="Toast 220/5";elements.food.oninput();

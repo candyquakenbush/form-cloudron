@@ -13,6 +13,8 @@
 !start.sh
 !source.sh
 !api.mjs
+!nutrition.mjs
+!log-test.mjs
 !boot.mjs
 !start.mjs
 !hevy.mjs
@@ -24,6 +26,7 @@
 !public/
 public/*
 !public/index.html
+!public/log/
 !public/icon.svg
 !public/sw.js
 !public/app.webmanifest

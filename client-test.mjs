@@ -49,7 +49,7 @@ function device(pathname="/") {
     },
     location: { protocol: "https:", pathname },
     fetch,
-    AbortSignal,
+    AbortSignal,URL,
     structuredClone,
     navigator: { onLine: true },
     window: { addEventListener() {}, history: {} },
@@ -63,6 +63,9 @@ function device(pathname="/") {
   return (s) => vm.runInContext(s, ctx);
 }
 const a = device();
+assert.match(a('foodSource({url:"https://www.tesco.com/product/sample",basis:"400g",verified:true})'),/Verified kcal & protein.*noopener noreferrer/);
+assert.equal(a('foodSource({url:"javascript:alert(1)"})'),"");
+assert(!a('foodSource({url:"https://example.com/product",basis:"<script>"})').includes("<script>"));
 await new Promise((r) => setImmediate(r));
 assert.equal(cloud, null);
 assert(

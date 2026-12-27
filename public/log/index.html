@@ -36,6 +36,8 @@ button:disabled{opacity:.55;box-shadow:none;cursor:auto}
 #result{background:#e2edda;padding:10px 13px;border-radius:14px;font-size:15px;overflow-wrap:anywhere}
 #result.error{background:#fae5d7;color:#733617}
 #undo,#retry{width:auto;display:inline-block;padding:7px 10px;background:transparent;box-shadow:none;font-size:14px;margin-top:6px}
+#credit{font-size:14px;overflow-wrap:anywhere;color:#46405c}
+#credit a,#items a{display:flex;min-height:44px;overflow-wrap:anywhere}
 #preview{font:600 17px system-ui;overflow-wrap:anywhere}
 summary{padding:12px 0}
 details,footer{border-top:1px solid #ded7cd}
@@ -49,7 +51,7 @@ footer{margin-top:6px;flex-wrap:wrap}
 <form id="form">
  <div class="row"><h1><label for="food">Log food</label></h1><small id="day">Today · UK</small></div>
  <textarea rows="3" id="food" maxlength="600" placeholder="Lunch 620 kcal 40g protein" enterkeyhint="done"></textarea>
- <div aria-live="polite"><p id="preview"></p><p id="help">Checking your diary…</p></div>
+ <div aria-live="polite"><p id="preview"></p><div id="credit" hidden></div><p id="help">Checking your diary…</p></div>
  <button id="send" disabled>Save meal</button>
  <a id="signin" href="/manage/#signin-food" hidden>Sign in to Tits</a>
 </form>
@@ -110,10 +112,26 @@ function message(text,error=false,retry=false){
  $("result").hidden=!text;$("result").className=error?"error":"";
  $("notice").textContent=text;$("retry").hidden=!retry;$("undo").hidden=!undo||error;
 }
+function showSource(el,source,preview=false){
+ if(!source)return;
+ try{
+   const url=new URL(source.url);
+   if(url.protocol!=="https:"||url.username||url.password)return;
+   const link=document.createElement("a");
+   link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+   link.textContent=(preview?"Source · ":source.partial?"Ingredient · ":source.verified?"Verified kcal & protein · ":"Web estimate · ")+url.hostname.replace(/^www\./,"")+" ↗";
+   el.append(link);
+ }catch{}
+}
 function render(){
  const text=food.value.trim(),meal=estimate||exactMeal(text);
  const same=meal&&state?.meals.some(x=>x.cal===meal.cal&&x.pro===meal.pro);
- $("preview").textContent=meal?(estimate?"Estimate · ":"")+totals(meal):"";
+ const source=estimate?.source;
+ const label=source?.partial?"Mixed estimate":source?.verified?"Verified kcal & protein":source?"Web estimate":"AI estimate";
+ $("preview").textContent=meal?(estimate?label+" · ":"")+totals(meal):"";
+ $("credit").hidden=!source;
+ $("credit").textContent=source?source.basis:"";
+ showSource($("credit"),source,true);
  send.disabled=busy||!state||!text||dirty()||(!meal&&!state.openrouter);
  send.hidden=!$("signin").hidden;
  send.textContent=busy?"One moment…":same?(repeat?"Confirm another meal":"Check duplicate"):meal||!text?"Save meal":"Estimate with OpenRouter";
@@ -121,9 +139,9 @@ function render(){
    !state?busy?"Checking your diary…":$("signin").hidden?"Refresh to load today’s meals.":"Your draft will stay in this tab while you sign in.":
    !text?"Type or dictate a meal. For exact figures, try “Lunch 620/40” for calories and protein.":
    same?"These amounts are already in today’s meals. Check before adding another.":
-   estimate?"Check this estimate before saving. Edit the message to try again.":
+   estimate?"Check the portion before saving. Edit your message to try again.":
    meal?"Save the stated amounts directly to today’s diary.":
-   state.openrouter?"Send just this description for an estimate. Your usual OpenRouter charges may apply.":
+   state.openrouter?"OpenRouter can search for named products. Estimates and searches may incur charges.":
    "Include calories and protein, for example “Lunch 620/40”.";
  $("summary").hidden=$("today").hidden=!state;
  if(!state)return;
@@ -136,7 +154,7 @@ function render(){
  $("count").textContent="Today’s meals · "+state.meals.length;
  $("items").replaceChildren();
  for(const m of state.meals){
-   const p=document.createElement("p");p.textContent=m.title+" · "+totals(m);$("items").append(p);
+   const p=document.createElement("p");p.textContent=m.title+" · "+totals(m);showSource(p,m.source);$("items").append(p);
  }
 }
 async function request(path,body){
@@ -171,12 +189,14 @@ async function submit(event){
  }
  await perform(async()=>{
    if(!meal){
-     message("Estimating with OpenRouter…");
+     message("Checking nutrition with OpenRouter…");
      const a=await request("/coach",{provider:"openrouter",text:"Estimate this single new meal for review. "+text,summary:{day:state.date,mealDay:state.date,savedMeals:[]}});
      if(!a.meal||a.editLast||a.mealAction&&a.mealAction!=="add"){
        message(a.reply||"Add portions or weights to estimate this meal.",true);return;
      }
-     estimate=a.meal;message([estimate.title,a.servedBy?"Estimated by "+a.servedBy:""].filter(Boolean).join(" · "));return;
+     estimate=a.meal;
+     message(a.lookupFailed?a.lookupFailed+" Showing an AI estimate for "+estimate.title+".":
+       estimate.source?"":estimate.title);return;
    }
    const saved=await request("/quick-meal",{action:"add",date:state.date,revision:state.revision,meal,estimate:!!estimate,repeat});
    state=saved;undo={action:"undo",date:state.date,revision:state.revision,position:state.meals.length};

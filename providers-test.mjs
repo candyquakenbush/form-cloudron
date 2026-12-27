@@ -247,3 +247,75 @@ assert.equal((await adjust("It was a small sprinkling")).mealAction,"clarify");
 action="remove";
 assert.equal((await adjust("Remove it")).meal,undefined);
 console.log("Explicit calories, retained ingredients and removal without re-logging passed");
+
+// Exercise both callers through /coach. The search sees no private context.
+const lookup={product:"Tesco Sample Lasagne 400g",brand:"Tesco",portion:"400g",ingredient:1};
+const item={name:lookup.product,protein_g:25,carbs_g:60,fat_g:20,stated_kcal:null};
+const base={mealAction:"add",meal:{title:item.name,ingredients:[item]},reply:"A serving",lookup};
+const reference={name:lookup.product,url:"https://www.tesco.com/products/sample",basis:"One 400g pack",
+  grams:400,kcal:584,protein:29.2,fat:20,carbs:56,multiplier:1};
+const citation={url:reference.url,title:reference.name,content:"Per 100g | Per pack 400g | Energy 146kcal | 584kcal | Protein | 7.3g | 29.2g"};
+let coach=base,ref=reference,providerCitation=citation,nSearch=0,nCoach=0,mode="";
+const webHandler=handler({...env,OPENROUTER_MODEL:route,OPENROUTER_IMAGES:"true"},async(url,opts)=>{
+  const body=JSON.parse(opts.body);
+  const respond=message=>Response.json({choices:[{finish_reason:"stop",message}]});
+  if(!body.tools){nCoach++;return respond({content:JSON.stringify(coach)})}
+  nSearch++;
+  assert(!opts.body.includes("PRIVATE"));
+  assert.equal(url,"https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(body.tools[0].type,"openrouter:web_search");
+  assert.equal(body.tools[0].parameters.max_uses,1);
+  assert.equal(body.tools[0].parameters.max_total_results,3);
+  assert.deepEqual(body.tools[0].parameters.allowed_domains,["tesco.com"]);
+  if(mode==="network")throw Error("private credentials");
+  if(mode==="limit")return new Response("",{status:429});
+  if(mode==="invalid")return respond({content:"Sorry."});
+  return respond({content:JSON.stringify(ref),annotations:providerCitation?[{type:"url_citation",url_citation:providerCitation}]:[]});
+});
+const webMeal=async(text="Log "+item.name,extra={})=>(await run("openrouter",{text,summary:{profile:"PRIVATE",savedMeals:[{title:"PRIVATE"}]},...extra},webHandler)).value;
+for(const prefix of ["Log ","Estimate this single new meal for review. "]){
+  const a=await webMeal(prefix+item.name);
+  assert.equal(a.meal.cal,584);assert.equal(a.meal.pro,29.2);
+  assert(a.source.verified);assert.equal(a.meal.est,false);assert.equal(a.source.url,citation.url);
+}
+assert.equal(nSearch,2);
+coach={...base,lookup:{...lookup,portion:"half"}};
+assert.equal((await webMeal("I ate half a "+item.name)).meal.cal,292);
+coach={...base,mealAction:"none",meal:null};
+let answer=await webMeal("How many calories in "+item.name+"?");
+assert(answer.source.verified&&!answer.meal&&answer.reply.includes("584 kcal"));
+coach={...base,meal:{...base.meal,ingredients:[item,oats]}};
+answer=await webMeal();
+assert(answer.source.partial&&answer.meal.est&&answer.meal.cal===760);
+coach=base;
+for(const test of [null,{...citation,url:"https://www.tesco.com.evil.example/p"},{...citation,title:"Tesco Sample Pasta 400g"},{...citation,uncited:true}]){
+  providerCitation=test;answer=await webMeal();assert(answer.lookupFailed&&!answer.source);
+  assert.equal(answer.meal.cal,520);
+}
+for(const content of ["","Energy 584kcal Protein 5g","100g 400g 146kcal | 584kcal Protein 29.2g 7.3g"]){
+  providerCitation={...citation,content};
+  answer=await webMeal();assert(answer.source&&!answer.source.verified&&answer.meal.est);
+}
+providerCitation=citation;
+for(mode of ["network","limit","invalid"]){
+  answer=await webMeal();assert(answer.lookupFailed&&!answer.source&&answer.meal.cal===520);
+}
+mode="";
+for(const url of ["javascript:alert(1)","https://tesco.com.evil.example/item","https://evil@tesco.com/product"]){
+  ref={...reference,url};providerCitation={...citation,url};assert((await webMeal()).lookupFailed);
+}
+ref=reference;providerCitation=citation;
+const count=nSearch;
+for(const text of ["two boiled eggs","150g chicken breast","plan my week",item.name+" label",item.name+" 620 kcal","Don't search, "+item.name])
+  await webMeal(text);
+await webMeal(item.name,{image});
+coach={...base,mealAction:"replace"};await webMeal();
+coach={...base,lookup:null,meal:{title:"Eggs",ingredients:[{...item,name:"Two boiled eggs"}]}};
+await webMeal("Two boiled eggs");
+assert.equal(nSearch,count);
+const modelCount=nCoach;
+for(const text of ["Lunch 620/40","620 calories, 40g protein","Log lunch 620 kcal and 40 grams of protein"]){
+  answer=await webMeal(text);assert.equal(answer.meal.cal,620);assert.equal(answer.meal.pro,40);assert.equal(answer.meal.est,false);
+}
+assert.equal(nCoach,modelCount);
+console.log("Selective product searches, private context isolation, evidence, portions, failures and exact figures passed");
