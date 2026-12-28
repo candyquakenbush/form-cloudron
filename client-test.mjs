@@ -323,6 +323,10 @@ await a(`(async () => {
   const route = { id:"openrouter", name:"OpenRouter", model:"qwen/qwen3.7-flash+google/gemini-2.5-flash-lite", images:true };
   services = [route];
   $("aiChoice").value = route.id;
+  describeChoice();
+  assert.match($("aiHelp").textContent,/Qwen 3.7 Flash, fallback to Google Gemini/);
+  assert.match($("aiHelp").textContent,/paid web search/);
+  assert(!coachSettings().includes("OpenRouter · Qwen"));
   let consent = "";
   globalThis.confirm = msg => { consent = msg; return true; };
   chooseAI();
@@ -451,6 +455,10 @@ manage(`
   toolsView("log");
   assert.equal($("workspace").hidden,false);
   assert.match($("msg").placeholder,/45 min solo/);
+  assert.equal($("chatMode").textContent,"Local commands");
+  delete db.template;
+  assert.equal(getLifts().length,7);
+  assert.equal(db.template,undefined);
   toolsView("home");
   plan();
   assert.equal($("workspace").hidden,false);

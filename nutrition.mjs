@@ -118,7 +118,7 @@ export async function lookupNutrition(remote,service,target) {
   const body={
     model:service.model.split("+")[0],
     messages:[{role:"system",content:searchInstructions},
-      {role:"user",content:target.product+" UK nutrition calories kcal protein carbohydrate fat per portion "+target.amount}],
+      {role:"user",content:target.product.replace(/\s+(?:and|&)\s+/gi," ")+" UK nutrition calories kcal protein carbohydrate fat per portion "+target.amount}],
     plugins:[params],max_tokens:700,reasoning:{enabled:false}
   };
   const result=await remote("https://openrouter.ai/api/v1/chat/completions",{
@@ -151,7 +151,8 @@ export async function lookupNutrition(remote,service,target) {
     });
   // Only link an actual search result. The model often rewrites a product URL.
   // When the address differs require an unambiguous first-party product match.
-  const citation=candidates.find(c=>c.link.href===url.href)||
+  const citation=candidates.find(c=>official(c.link,target)&&publishedRow(c.content,ref))||
+    candidates.find(c=>c.link.href===url.href)||
     (official(url,target)&&list.length&&candidates.length===1&&list.every(t=>normal(ref.name).includes(t))?candidates[0]:null);
   if(!citation)return {reason:"No matching product page in the search results."};
   const row=official(citation.link,target)&&publishedRow(citation.content,ref);

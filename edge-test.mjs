@@ -398,5 +398,14 @@ import { diaryTool } from "./app.mjs";
  ctx.fetch=async()=>Response.json({},{status:401});
  await nodes.refresh.onclick();
  assert.equal(nodes.cloud.textContent,"Connect");assert.equal(nodes.panel.children.length,0);
+ assert.equal(nodes.access.hidden,false);
+ assert.equal(nodes.accessAction.href,"/manage/#signin");
+ ctx.fetch=async()=>Response.json({},{status:503});
+ await nodes.refresh.onclick();
+ assert.equal(nodes.accessAction.href,"/manage/");
+ ctx.fetch=async()=>Response.json(fixture);
+ await nodes.refresh.onclick();
+ assert.equal(nodes.access.hidden,true);
+ assert.equal(nodes.nav.children.length,3);
  console.log("Single request, tab switching, signed-out view and Sunday regression passed");
 }

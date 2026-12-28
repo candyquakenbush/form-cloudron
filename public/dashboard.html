@@ -331,7 +331,7 @@ header{flex-wrap:wrap}
 .weekView .fold>summary strong{line-height:1.35}
 @media(min-width:820px){
  main{max-width:1160px;padding:18px 32px}
- main:has(.weekView){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);column-gap:clamp(30px,4vw,60px);align-items:start}
+ main:has(.weekView){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto auto max-content max-content minmax(max-content,1fr);column-gap:clamp(30px,4vw,60px);align-items:start}
  main>*{grid-column:1/-1}
  main:has(.weekView) #summary,main:has(.weekView) #nav,.tracker{grid-column:1}
  main #panel:has(.weekView){display:contents}
@@ -362,7 +362,7 @@ header{flex-wrap:wrap}
 .result summary small{flex:none;font-weight:500;min-width:52px}
 .result>summary span{font-weight:550}
 .neon>summary{display:grid;grid-template-columns:32px minmax(0,1fr) auto 16px;gap:6px;min-height:52px}
-.neon>summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.neon>summary span{white-space:normal;line-height:1.4;padding:8px 0}
 .neon>summary strong{font-size:13px;font-weight:500;color:#635972}
 .neon>summary .pick{background:#e9def7;border-radius:10px;color:#4c3270;padding:4px 7px;font-weight:650}
 .neon>b{display:block;margin-bottom:10px}
@@ -376,6 +376,21 @@ header{flex-wrap:wrap}
 .agreed p,.agreed summary{font-size:15px}
 @media(min-width:820px){.weekView{grid-row:3/6}.weekNav{margin-top:0}.neon>summary{font-size:16px}}
 @media(max-width:430px){.neon>summary{font-size:14px;gap:4px}.weekNav{gap:1px}.weight>summary{gap:5px}.pair section{padding:11px}.pair b{font-size:24px}}
+.noFood{padding:13px 0;border-bottom:1px solid #ded7cd;color:#655d73;font-size:15px}
+@media(min-width:820px){
+ main:has(#panel>.activity){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto auto max-content minmax(max-content,1fr);column-gap:4vw;align-items:start}
+ main:has(#panel>.activity) :is(#summary,#nav){grid-column:1}
+ #panel:has(>.activity){grid-area:3/2/5/3}
+ #panel:has(>.activity)>h2{margin-top:3px}
+}
+#shortcuts{display:flex;gap:18px;font-size:15px}
+#shortcuts a{justify-content:center;min-width:44px;text-underline-offset:3px}
+#access{max-width:480px;margin:clamp(24px,9vh,96px) auto 0;padding:24px;border-radius:20px;background:#eee6fa}
+#access h2{margin:0 0 8px}
+#access a{display:flex;justify-content:center;border-radius:13px;background:#302a47;color:white;text-decoration:none;margin-top:18px}
+main:has(#access:not([hidden])) :is(#datebox,#shortcuts,#status,#nav,#summary,#panel,footer){display:none}
+main:has(#access:not([hidden]))>small{display:block;text-align:center}
+@media(max-width:360px){#shortcuts{gap:8px;font-size:14px}#status{max-width:46%}}
 </style>
   <body class="full">
     <main>
@@ -390,13 +405,19 @@ header{flex-wrap:wrap}
       <div class="line">
         <p id="status" role="status">Reading your diary…</p>
         <small id="cloud"></small>
+        <nav id="shortcuts" aria-label="Quick actions"><a href="/log/">Log food</a><a href="/manage/#log">Chat</a></nav>
       </div>
+      <section id="access" role="status" hidden>
+        <h2 id="accessTitle"></h2>
+        <p id="accessInfo"></p>
+        <a id="accessAction" href="/manage/#signin">Sign in to Tits</a>
+      </section>
       <div id="nav"></div>
       <div id="summary"></div>
       <section id="panel"></section>
       <footer>
         <button id="stamp">Today</button
-        ><a href="/log/">Log food</a><a href="/manage/" id="manage">Diary settings</a>
+        ><a href="/manage/" id="manage">Diary settings</a>
       </footer>
       <small><a href="/source.tar.gz" download>Source</a> · AGPLv3</small>
     </main>
@@ -659,10 +680,12 @@ function show(){
         add(box,"span",label);add(box,"b",fmt(t)+" "+unit);bar(box,t,m);
         add(box,"small",fmt(Math.abs(m-t))+(t>m?" over":" left")+" of "+fmt(m));
       }
-      const meals=add(food,"details");
-      add(meals,"summary",day.meals.length?"Meals · "+day.meals.length:"No meals logged");
-      day.meals.forEach(m=>add(meals,"p",m.title+" · "+fmt(m.cal)+" kcal · "+fmt(m.pro)+" g protein"));
-      add(meals,"p",["carbs_g","fat_g"].map((k,i)=>(i?"Fat":"Carbs")+" "+(day.total[k]==null?"incomplete":fmt(day.total[k])+" g")).join(" · "));
+      if(day.meals.length){
+        const meals=add(food,"details");
+        add(meals,"summary","Meals · "+day.meals.length);
+        day.meals.forEach(m=>add(meals,"p",m.title+" · "+fmt(m.cal)+" kcal · "+fmt(m.pro)+" g protein"));
+        add(meals,"p",["carbs_g","fat_g"].map((k,i)=>(i?"Fat":"Carbs")+" "+(day.total[k]==null?"incomplete":fmt(day.total[k])+" g")).join(" · "));
+      }else add(food,"p","No meals logged","noFood");
       bodyweight(food,selected==="History");
     }
   }else add(food,"button","Show full diary").onclick=()=>load($("when").value);
@@ -734,11 +757,19 @@ function show(){
             $("manage").textContent =
               response.status === 401 ? "Sign in" : "Diary settings";
             $("manage").href=response.status===401?"/manage/#signin":"/manage/";
-            $("status").textContent = "Open your private diary to continue.";
+            const login=response.status===401;
+            $("accessTitle").textContent=login?"Your private diary":"Diary unavailable";
+            $("accessInfo").textContent=login?"Sign in to see your meals, training and weekly progress.":
+              "Open Diary settings to check your connection and sync status.";
+            $("accessAction").href=$("manage").href;
+            $("accessAction").textContent=login?"Sign in to Tits":"Open diary settings";
+            $("access").hidden=false;
+            $("status").textContent = $("accessInfo").textContent;
             $("cloud").textContent = "Connect";
             return;
           }
           if (!response.ok || !view.day || !view.week) throw Error();
+          $("access").hidden=true;
           data = view;
           show();
           lastRead = Date.now();
@@ -748,6 +779,7 @@ function show(){
           refreshHevy();
         } catch {
           if (id !== request) return;
+          $("access").hidden=true;
           chosen = data?.day.date || "";
           $("when").value = chosen;
           $("cloud").textContent = "Offline";

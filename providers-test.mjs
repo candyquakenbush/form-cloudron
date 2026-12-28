@@ -276,6 +276,21 @@ for(const prefix of ["Log ","Estimate this single new meal for review. "]){
   assert(a.source.verified);assert.equal(a.meal.est,false);assert.equal(a.source.url,citation.url);
 }
 assert.equal(nSearch,2);
+// The matching nutrition table can be on a different cited product URL.
+const {lookupNutrition,lookupTarget}=await import("./nutrition.mjs");
+for(const conjunction of ["and","&"]){
+  const target=lookupTarget("Pret Chicken Caesar "+conjunction+" Bacon Baguette",null,base);
+  const url="https://www.pret.co.uk/products/sample",title="Chicken Caesar and Bacon Baguette";
+  const checked=await lookupNutrition(async(_,opts)=>{
+    const request=JSON.parse(opts.body);
+    assert.match(request.messages[1].content,/Pret Chicken Caesar Bacon Baguette UK/);
+    assert.deepEqual(request.plugins[0].include_domains,["pret.co.uk"]);
+    const annotations=["",citation.content].map((content,i)=>({type:"url_citation",url_citation:{url:url+i,title,content}}));
+    return Response.json({choices:[{message:{content:JSON.stringify({...reference,name:title,url:url+"0"}),annotations}}]});
+  },{model:route,key:"fixture"},target);
+  assert.equal(checked.source.url,url+"1");
+  assert(checked.source.verified);
+}
 providerCitation={...citation,url:"https://www.tesco.com/shop/products/sample",uncited:true};
 coach={...base,lookup:{...lookup,portion:"half"}};
 assert.equal((await webMeal("I ate half a "+item.name)).meal.cal,292);
