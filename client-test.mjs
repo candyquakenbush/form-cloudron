@@ -454,7 +454,7 @@ manage(`
   assert.match(document.title,/Diary settings/);
   toolsView("log");
   assert.equal($("workspace").hidden,false);
-  assert.match($("msg").placeholder,/45 min solo/);
+  assert.match($("msg").placeholder,/Log a meal/);
   assert.equal($("chatMode").textContent,"Local commands");
   delete db.template;
   assert.equal(getLifts().length,7);
@@ -492,3 +492,57 @@ await hookDevice(`(async()=>{
  assert.equal(copied,"sample-token");
 })()`);
 console.log("Webhook setup and copying passed");
+const direct=device('/manage/');
+await new Promise(resolve=>setImmediate(resolve));
+const phoneHTML=readFileSync(new URL('./public/log/index.html',import.meta.url),'utf8');
+assert.equal(direct('exactMeal.toString()').replace(/^ +/gm,''),phoneHTML.slice(phoneHTML.indexOf('function exactMeal(text)'),phoneHTML.indexOf('let state=null')).trim().replace(/^ +/gm,''));
+direct(String.raw`
+  db.targets=[2400,2000,120];
+  db.days={};db.weights={};db.h=[];db.wu=[];db.chat=[];
+  session=false;online=db.ai=true;provider='openrouter';
+  let coachCalls=[];
+  fetch=async(path,opts)=>{coachCalls.push([path,JSON.parse(opts.body)]);return {ok:true,json:async()=>({reply:"**Try this** <b>safe</b>"})}};
+  $("photo").removeAttribute=()=>{};
+  transcript.insertAdjacentHTML=()=>{};
+  const sendText=async t=>{$("msg").value=t;await $("composer").onsubmit({preventDefault(){}})};
+  for(const t of ["75.25kg","weighed 75.25","weigh-in 75.25 kg","my weight is 75.25","BW: 75.25","75,25 kg","I weighed in at 75.25 kg this morning"])
+    assert.equal(directLog(t)?.weight,75.25,t);
+  for(const t of ["Should I weigh 75kg?","75 kg bench","my goal is 75kg","I might do a workout","Don't log my workout","I did not do CrossFit","Did I run","I did a run, how should I recover?","should I eat lunch 620/40","is 620/40 enough?", "Do not log lunch 620/40", "12/10","tomorrow 82kg","75kg 5 reps","I did yesterday's WOD"])
+    assert(!directLog(t),t);
+  assert(directLog("2027-02-31 70kg").error);
+  assert.equal(directLog("workout: bench 3x5 at 70kg").weight,undefined);
+  assert.equal(directLog("Completed a 5 km run").log,"Completed a 5 km run");
+  assert.equal(directLog("Yesterday 72.45kg").k,plus(today(),-1));
+  assert.equal(directLog("breakfast 500 kcal 30g protein 55g carbs 10g fat").meal.carbs,55);
+  assert.match(bubbles([{text:"**Bold** + **More** <img src=x>"}]),/<strong>Bold<\/strong> \+ <strong>More<\/strong> &#60;img/);
+  assert(!bubbles([{text:"**<script>**",user:true}]).includes("<strong>"));
+`);
+await direct(`(async()=>{
+  await sendText("75.25 kg");assert.equal(db.weights[day],75.25);
+  await sendText("75.25 kg");assert.match(db.chat.at(-1).text,/already logged/);
+  await sendText("weight 74.25");assert.equal(db.weights[day],75.25);
+  $("choice0").onclick();assert.equal(db.weights[day],74.25);
+  undoEntry();assert.equal(db.weights[day],75.25);
+  await sendText("Lunch 620/40");assert.equal(D().meals.length,1);assert.equal(D().meals[0].est,false);
+  await sendText("Lunch 620/40");assert.equal(D().meals.length,1);
+  $("choice1").onclick();
+  await sendText("Completed a 5 km run");assert.equal(D().actual,"Run");assert.equal(D().classLogged,false);undoEntry();
+  await sendText("did CrossFit");assert.equal(D().classLogged,true);undoEntry();
+  await sendText("Workout: bench 3x5 at 70kg");assert.equal(D().status,"Done");assert.equal(D().note,"bench 3x5 at 70kg");
+  assert.equal(D().classLogged,false);
+  assert.equal(db.weights[day],75.25);
+  await sendText("did CrossFit");assert.equal(D().note,"bench 3x5 at 70kg");
+  $("choice1").onclick();
+  await sendText("yesterday 72.45 kg");assert.equal(db.weights[plus(today(),-1)],72.45);
+  assert.equal(coachCalls.length,0);
+  assert(db.chat.every(m=>m.local));
+  await sendText("Lunch: a chicken sandwich");
+  assert.equal(coachCalls.length,1);assert.equal(coachCalls[0][0],"/coach");
+  assert(!coachCalls[0][1].summary.hevy);assert(!coachCalls[0][1].summary.profile);
+  await sendText("How should I train this week?");
+  assert.equal(coachCalls.length,2);
+  assert(coachCalls[1][1].summary.weeklyWorkingSets);
+  assert(!coachCalls[1][1].summary.chat.some(m=>m.text==="Lunch 620/40"));
+  assert.match(db.chat.at(-1).text,/Try this/);
+})()`);
+console.log("Chat fast path, precision, duplicate checks, undo, safe bold, compact meals and coaching fallback passed");

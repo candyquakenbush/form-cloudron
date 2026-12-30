@@ -858,7 +858,7 @@ function analyseWeek(db, dates, today, index, state) {
             ? "high-volume lifting"
             : null;
       if (!(supporting && s.type===classType)) row.types.push(reason || s.title || (s.type==="Hevy" ? (s.work <= 5 ? "Short lifting" : "Lifting") :
-        modes[s.mode] || (s.type==="Separate" ? "Separate session" : row.areas[3].length ? "Gymnastics" : s.type)));
+        (s.type==="Diary" && d.actual) || modes[s.mode] || (s.type==="Separate" ? "Separate session" : row.areas[3].length ? "Gymnastics" : s.type)));
       if (!reason) continue;
       const item = { day, type: s.type, reason, volume: s.volume, conditioning:s.mode!=null };
       // A manual description or WurQ report alone cannot establish a second session.
