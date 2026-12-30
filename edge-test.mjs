@@ -106,6 +106,8 @@ assert.equal((await put(null)).status, 409);
 const race = await Promise.all([put(saved.tag), put(saved.tag)]);
 assert.deepEqual(race.map((x) => x.status).sort(), [200, 409]);
 // Phone logging is confined to the signed-in session and current UK date.
+assert.equal((await call("/chat/")).status,200);
+assert.match((await call("/chat/app.webmanifest")).headers.get("content-type"),/manifest/);
 assert.equal((await call("/log/")).status,200);
 assert.match((await call("/log/app.webmanifest")).headers.get("content-type"),/manifest/);
 assert.equal((await call("/quick-meal",null,{cookie:""})).status,401);

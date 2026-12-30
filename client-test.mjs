@@ -26,12 +26,12 @@ const fetch = async (url, opts) => {
     json: async () => structuredClone(result),
   };
 };
-function device(pathname="/") {
+function device(pathname="/",hash="") {
   const els = {},
     mem = new Map();
   const ctx = vm.createContext({
     document: {
-      ...(pathname==="/manage/"?{body:{classList:{add(){}}},querySelector:()=>({dataset:{},insertAdjacentHTML(){}})}:{}),
+      ...(["/manage/","/chat/"].includes(pathname)?{body:{classList:{add(){}}},querySelector:()=>({dataset:{},insertAdjacentHTML(){}})}:{}),
       getElementById: (id) =>
         (els[id] ??= {
           style: {},
@@ -47,7 +47,7 @@ function device(pathname="/") {
       getItem: (k) => mem.get(k) ?? null,
       removeItem: (k) => mem.delete(k),
     },
-    location: { protocol: "https:", pathname },
+    location: { protocol: "https:", pathname, hash },
     fetch,
     AbortSignal,URL,
     structuredClone,
@@ -546,3 +546,13 @@ await direct(`(async()=>{
   assert.match(db.chat.at(-1).text,/Try this/);
 })()`);
 console.log("Chat fast path, precision, duplicate checks, undo, safe bold, compact meals and coaching fallback passed");
+
+for(const shortcut of [device("/chat/"), device("/manage/","#log")]){
+  assert.equal(shortcut('$("workspace").hidden'),false);
+  assert.equal(shortcut('$("toolsHome").hidden'),true);
+}
+assert.equal(device("/manage/")('$("toolsHome").hidden'),false);
+const appLink=JSON.parse(readFileSync(new URL("./public/chat/app.webmanifest",import.meta.url)));
+assert.equal(appLink.start_url,"/chat/");
+assert.equal(appLink.id,"/chat/");
+console.log("Chat home screen, legacy shortcut and separate settings launch passed");

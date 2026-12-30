@@ -5259,7 +5259,8 @@ function reviewLegacy(day, workouts) {
           draw();
         }
       };
-      const managed=location.pathname==="/manage"||location.pathname==="/manage/";
+      const chatShortcut=location.pathname==="/chat/";
+      const managed=chatShortcut||location.pathname==="/manage"||location.pathname==="/manage/";
       function connectionState(){
         if(!managed)return;
         const state=cloud.textContent,dirty=localStorage.getItem("form-dirty")==="yes";
@@ -5285,7 +5286,7 @@ function reviewLegacy(day, workouts) {
         $("workspace").hidden=home;
         $("allTools").hidden=home;
         if(!home&&reviewing!==(view==="records"))changeView();
-        document.title="Tits · "+(home?"Diary settings":reviewing?"Edit records":"Quick log");
+        document.title="Tits · "+(home?"Diary settings":reviewing?"Edit records":"Chat");
         connectionState();
       }
       function mountTools(){
@@ -5313,7 +5314,7 @@ function reviewLegacy(day, workouts) {
         ];
         $("toolGrid").innerHTML=groups.map(([heading,items])=>'<section><h2>'+heading+'</h2>'+
           items.map(([title,desc,action])=>btn(title+'<small'+(title==="Quick log"?' id="quickLabel"':'')+'>'+desc+'</small>',action,"")).join("")+'</section>').join("");
-        toolsView(location.hash==="#log"?"log":"home");
+        toolsView(chatShortcut||location.hash==="#log"?"log":"home");
       }
       const cloud = $("cloud");
       let busySync = false,
@@ -5676,7 +5677,7 @@ function reviewLegacy(day, workouts) {
           .catch(() => warn("Offline installation unavailable."));
       if(managed)mountTools();
       startCloud().then(() => {
-        if(!session && managed && ["#signin-food","#log"].includes(location.hash))cloudPanel();
+        if(!session && managed && (chatShortcut||["#signin-food","#log"].includes(location.hash)))cloudPanel();
         else if (!session) passwordPanel(!managed||!["#signin","#hevy"].includes(location.hash));
         else if(managed && location.hash==="#hevy") hevyPush();
         connectionState();

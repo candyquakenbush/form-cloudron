@@ -113,6 +113,8 @@ export function makeDiary(env, storage, remote = fetch) {
 const files = new Set([
   "/",
   "/manage/",
+  "/chat/",
+  "/chat/app.webmanifest",
   "/log/",
   "/log/app.webmanifest",
   "/sw.js",
