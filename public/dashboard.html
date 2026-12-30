@@ -405,7 +405,7 @@ main:has(#access:not([hidden]))>small{display:block;text-align:center}
       <div class="line">
         <p id="status" role="status">Reading your diary…</p>
         <small id="cloud"></small>
-        <nav id="shortcuts" aria-label="Quick actions"><a href="/log/">Log food</a><a href="/manage/#log">Chat</a></nav>
+        <nav id="shortcuts" aria-label="Quick actions"><a href="/manage/#log">Chat</a></nav>
       </div>
       <section id="access" role="status" hidden>
         <h2 id="accessTitle"></h2>
@@ -464,29 +464,21 @@ main:has(#access:not([hidden]))>small{display:block;text-align:center}
     .replace(/ · top load unchanged vs (\d{4}-\d\d-\d\d) \([\d.]+ kg\)/g,". Same top weight as $1")
     .replace(/\b\d{4}-\d\d-\d\d\b/g,k=>new Date(k+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}));
 }
-function modeLabel(x){
-  const n=x.confirmedDays||x.likelyDays;
-  return n? n+(x.confirmedDays?" ":" likely ")+x.name.split(" ")[0].toLowerCase()+(n===1?" day":" days")+
-    (x.confirmedDays&&x.likelyDays?" + "+x.likelyDays+" likely":""):x.name;
-}
 function frequency(x){
   if(x?.confirmedDays==null)return x?.status;
-  const days=(n,label)=>n+" "+label+" day"+(n===1?"":"s");
-  return [x.confirmedDays?days(x.confirmedDays,"confirmed"):"",x.likelyDays?days(x.likelyDays,x.confirmedDays?"additional likely":"likely"):""].filter(Boolean).join(", ")||"No recorded exposure";
+  const n=x.confirmedDays;
+  return n?n+" confirmed day"+(n===1?"":"s"):x.likelyDays?"Estimated only":"None logged";
 }
 function showWeek(panel,w){
   if(!w)return;
   const box=add(panel,"section","","weekView"), l=w.load, r=w.rolling;
   add(box,"h2","Weekly Training Overview");
-  const head=add(box,"div","","weekBrief");
-  add(head,"p",readable(w.summary.join(" ")));
-  if(w.priorities.length) add(head,"p",w.priorities.join(" "));
   const plural=(n,label)=>n+" "+label+(n===1?"":"s");
   function row(parent,name,value,body){
     const el=add(parent,body?"details":"div","",body?"":"split");
     const line=body?add(el,"summary"):el;
     add(line,"span",name);
-    add(line,"strong",value==="No record"?"No recorded exposure":value==="Class format"?"Likely exposure":value);
+    add(line,"strong",value==="No record"?"None logged":value==="Class format"?"Likely exposure":value);
     if(body)add(el,"p",readable(body));
     return el;
   }
@@ -501,24 +493,28 @@ function showWeek(panel,w){
     const block=section(title,hint);
     for(const item of items){
       const label=items===w.conditioning?frequency(item):item.status;
-      row(block,item.name,label,items===w.conditioning&&item.detail?item.detail:item.detail);
+      row(block,item.name,label,item.detail);
     }
     if(items===w.conditioning)for(const [day,metrics] of w.measurements||[])row(block,date(day),"WurQ",metrics);
     add(block,"small",note);
   }
   const active=xs=>xs.filter(x=>x.status!=="No record");
   const hard=w.coverage.filter(x=>x.status==="Hard");
-  group("Muscle coverage",hard.length?plural(hard.length,"group")+" trained hard":active(w.coverage).length?plural(active(w.coverage).length,"group")+" trained":"No recorded exposure",w.coverage,
+  group("Muscle coverage",hard.length?plural(hard.length,"group")+" trained hard":active(w.coverage).length?plural(active(w.coverage).length,"group")+" trained":"None logged",w.coverage,
     "Estimated demand, separate from effective sets. ≈ marks possible class movements.");
   const modes=active(w.conditioning);
-  group("Conditioning",modes.length?modes.map(modeLabel).join(", "):"No recorded exposure",w.conditioning,
-    "Elapsed time can include rest. Active time is shown separately when reported. Estimated class times are excluded.");
-  group("CrossFit development",active(w.development).filter(x=>x.status!=="Class format").map(x=>x.name).slice(0,2).join(", ")||(active(w.development).length?"Likely exposure":"No recorded exposure"),w.development,
+  const types=modes.filter(x=>x.confirmedDays).map(x=>x.name.split(" ")[0]).join(", ");
+  group("Conditioning",types||(modes.length?"Estimated only":"None logged"),w.conditioning,
+    "Only confirmed days count. Estimates come from class details or incomplete results.");
+  group("CrossFit development",active(w.development).filter(x=>x.status!=="Class format").map(x=>x.name).slice(0,2).join(", ")||(active(w.development).length?"Likely exposure":"None logged"),w.development,
     "Likely exposure comes from class or benchmark details. Attendance and scores alone do not establish Rx.");
-  const load=section("Training load & recovery",plural(l.trained.length,"training day"));
-  for(const [key,xs] of [["Trained",l.trained],["Rest",l.rest],["Unrecorded",l.unknown]])row(load,key,xs.join(", ")||"None");
-  row(load,"Longest run",plural(l.longest,"day"));
-  row(load,"Demanding",plural(l.demanding.length,"session"),l.demanding.join("\n"));
+  const load=section("Training & rest",plural(l.trained.length,"training day"));
+  row(load,"Trained",l.trained.join(", ")||"None logged");
+  const inferred=l.inferredRest||[];
+  const explicit=l.rest.filter(d=>!inferred.includes(d));
+  if(explicit.length)row(load,"Logged rest",explicit.join(", "));
+  if(inferred.length)row(load,"Presumed rest",inferred.join(", "),"No workout logged by the end of the day. A later entry updates this automatically.");
+  row(load,"Demanding sessions",plural(l.demanding.length,"session"),l.demanding.join("\n"));
   for(const [day,types,scaling] of w.sessions||[])row(load,date(day),[...types,scaling].filter(Boolean).join(" · "));
   for(const warning of w.checks||[])add(load,"p",warning);
   for(const g of w.gymnastics||[]){
@@ -530,22 +526,10 @@ function showWeek(panel,w){
   for(const c of l.clashes)add(load,"p",c);
   if(!r)return;
   add(box,"h3","Last four weeks");
-  add(box,"p",readable(r.highlights.join(" ")).replace(/ [(]sets at [^)]*[)]/g,""),"insight");
-  const dated=k=>date(k)+" "+k.slice(0,4);
-  const past=section("Trends",plural(r.trainingDays,"training day"));
-  add(past,"small",date(r.start)+" – "+date(r.end)+" · "+r.unknown+" unrecorded days. Counts are recorded days unless labelled.");
-  row(past,"Demanding sessions",r.demanding+" vs "+r.previousDemanding+" previously");
-  row(past,"Possible overlaps",String(r.overlaps));
-  row(past,"Mixed conditioning",frequency(r.conditioning?.[1])||plural(r.mixedDays,"day"));
-  row(past,"Heavy DB conditioning",plural(r.heavyDays,"day"),r.lastHeavy?"Last confirmed · "+dated(r.lastHeavy):"No recent record");
-  for(const a of r.areas)row(past,a.name,frequency({confirmedDays:a.days,likelyDays:a.likelyDays}),[
-    "Previous 28 days · "+a.previousDays+" recorded",
-    a.last?dated(a.last)+" · "+a.evidence:"No confirmed exposure in the review period.",
-    a.comparison||"Insufficient comparable results."
-  ].join("\n"));
-  add(past,"h3","Last four completed weeks");
-  for(const [i,t] of r.targets.entries())row(past,t.name,[t.reached?t.reached+" met":"",t.shortfall?t.shortfall+" below":"",t.uncertain?t.uncertain+" incomplete":""].filter(Boolean).join(" · ")||"No confirmed minimum",
-    r.weeks.map(x=>date(x.start)+" · "+x.done[i]+" / "+t.min+(x.done[i]>=t.min?" · minimum reached":x.unknown?" · incomplete records":" · below minimum")).join("\n"));
+  add(box,"small",date(r.start)+" – "+date(r.end));
+  row(box,"Days trained",String(r.trainingDays));
+  row(box,"Demanding sessions",String(r.demanding));
+  row(box,"Confirmed mixed conditioning",plural(r.conditioning?.[1]?.confirmedDays??r.mixedDays,"day"));
 }
 function weekControls(parent,week,day){
   const strip=add(parent,"div","","weekNav");
@@ -570,7 +554,7 @@ function bodyweight(parent,history){
   const box=add(parent,"details","","weight");
   const summary=add(box,"summary");
   add(summary,"strong","Bodyweight");
-  add(summary,"span",fmt(kg)+" kg · "+date(day).replace(/^\w+ /,"")+" "+day.slice(0,4));
+  add(summary,"span",Number(kg).toLocaleString("en-GB",{maximumFractionDigits:2})+" kg · "+date(day).replace(/^\w+ /,"")+" "+day.slice(0,4));
   if(w.stale)add(box,"p","Last measurement was over a fortnight ago.","note");
   const a=w.current;
   if(a.meanKg!=null)add(box,"p","28-day average · "+a.meanKg+" kg");

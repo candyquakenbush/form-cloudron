@@ -52,8 +52,9 @@ let v = await check(
   { wods: { [sun]: { text: "AMRAP 15, thrusters, 22.5 kg dumbbells" } } },
 );
 assert(no(v.coverage) && no(v.development) && no(v.conditioning));
-assert.deepEqual(v.load.rest, ["Mon"]);
-assert.equal(v.load.unknown.length, 4);
+assert.deepEqual(v.load.rest, ["Sun","Mon","Tue","Wed"]);
+assert.deepEqual(v.load.inferredRest, ["Sun","Tue","Wed"]);
+assert.deepEqual(v.load.unknown, ["Thu"]);
 assert.equal(v.load.trained.length, 0);
 const cls = {
   status: "Done",
@@ -320,3 +321,21 @@ assert.match(v.development[2].detail,/split range 10 s vs 35 s/);
  delete data.days[old];tag="v2";
  assert.equal((await read()).lastHeavy,undefined);
 }
+const emptyDay=await check({}, {},sun,sun);
+assert.deepEqual(emptyDay.load.unknown,['Sun']);
+const nextDay=await check({}, {},mon,mon);
+assert.deepEqual(nextDay.load.inferredRest,['Sun']);
+assert.equal(nextDay.rolling.unknown,1);
+assert.equal(nextDay.rolling.inferredRestDays,27);
+for(const [days,external] of [
+ [{[sun]:done('Ran 5 km')},{}],
+ [{[sun]:neon(['WOD','5 rounds'])},{}],
+ [{},{h:[{date:sun,title:'Gym',ex:[['Squat',[[50,5]]]]}]}],
+ [{},{wu:[{date:sun,text:'AMRAP 12 minutes 5 rounds'}]}]
+]){
+ const later=await check(days,external,mon,mon);
+ assert.deepEqual(later.load.inferredRest,[]);
+ assert.deepEqual(later.load.trained,['Sun']);
+ assert.equal(later.rolling.inferredRestDays,26);
+}
+console.log('Inferred rest, open today and late entries from all four sources passed');

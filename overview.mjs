@@ -395,6 +395,7 @@ function analyseWeek(db, dates, today, index, state) {
     blocks = modes.map(() => []);
   const trained = [],
     rest = [],
+    inferredRest = [],
     unknown = [],
     demanding = [],
     clashes = [],
@@ -796,7 +797,13 @@ function analyseWeek(db, dates, today, index, state) {
       if (extraGym.inConditioning || [...gymnastics.values()].some(g=>g.inConditioning)) gym.inConditioning=true;
     }
     if (!sessions.length) {
-      (d.status === "Rest" || d.rest === true ? rest : unknown).push(day);
+      // Derive rest at read time. A late result wins without a diary edit.
+      if(d.status === "Rest" || d.rest === true) rest.push(day);
+      else if(k < today){
+        rest.push(day);
+        inferredRest.push(day);
+        row.inferredRest=true;
+      }else unknown.push(day);
       streak = 0;
       previous = [];
       continue;
@@ -968,6 +975,7 @@ function analyseWeek(db, dates, today, index, state) {
     load: {
       trained,
       rest,
+      inferredRest,
       unknown,
       longest,
       demanding,
@@ -1041,6 +1049,7 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
     return {start:w.start,done:w.groups.filter(g=>g.min>0).map(g=>g.done),
       unknown:count(days,r=>!r.trained && db.days[r.date]?.status!=="Rest" && !db.days[r.date]?.rest)};
   });
+  // Inferred rest does not establish a verified missed training target.
   const visible=sets.groups.filter(g=>g.min>0);
   const targets = visible.map(({name,min},i)=>({name,min,
     reached:count(weeks,w=>w.done[i]>=min),
@@ -1054,7 +1063,9 @@ export function weeklyOverview(db, dates, today, sets, index, end, shift, snapsh
     lastHeavy:history.findLast(heavy)?.date ?? archive.lastHeavy,mixedDays:count(recent,r=>r.modes.includes(1)),
     demanding:recent.reduce((n,r)=>n+(r.demand||0),0),previousDemanding:older.reduce((n,r)=>n+(r.demand||0),0),
     trainingDays:count(recent,r=>r.trained),previousDays:count(older,r=>r.trained),
-    unknown:count(recent,r=>!r.trained && db.days[r.date]?.status!=="Rest" && !db.days[r.date]?.rest),
+    restDays:count(recent,r=>!r.trained && (r.inferredRest||db.days[r.date]?.status==="Rest"||db.days[r.date]?.rest)),
+    inferredRestDays:count(recent,r=>r.inferredRest),
+    unknown:count(recent,r=>!r.trained && !r.inferredRest && db.days[r.date]?.status!=="Rest" && !db.days[r.date]?.rest),
     overlaps:recent.flatMap(r=>r.clashes||[]).length};
   const best=targets.slice().sort((a,b)=>b.reached-a.reached)[0];
   rolling.highlights=rolling.vTaper?[rolling.vTaper+" V-taper session"+(rolling.vTaper===1?"":"s")+" logged in 28 days."]:[];

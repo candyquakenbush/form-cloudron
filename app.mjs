@@ -770,7 +770,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
       overview={...profile(record.tag),sets,programme,weight,recent:latest,periods,trainingWeek,
         freshness:{lastTrainingInWeek:latest[0]?.date,feed:source?.updated??null,
           lastWeight:Object.keys(db.weights||{}).filter(d=>d<=end && db.weights[d]>0).sort().at(-1)},
-        evidence:"Programme is planned only. Never infer Rx. Check actual results and corrections. Missing days are unknown. Meal logs may be partial."};
+        evidence:"Programme is planned only. Never infer Rx. Check actual results and corrections. Past days with no training are presumed rest until a workout arrives. load.inferredRest is part of load.rest. Today stays open. Inferred rest does not establish recovery. Meal logs may be partial."};
     } else overview={week:sets,today:now,plan,weight,classes:compact?classes.map(({date,title,type,text,description,advice})=>({date,priority:advice?.priority,summary:description||title||text?.slice(0,90)||type||"Unavailable"})):classes,feedUpdated:source?.updated,recent,
       trainingWeek:compact ? {checks:trainingWeek.checks,gymnastics:trainingWeek.gymnastics,rolling:trainingWeek.rolling,sessions:trainingWeek.sessions,summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
         development:trainingWeek.development,conditioning:trainingWeek.conditioning,
