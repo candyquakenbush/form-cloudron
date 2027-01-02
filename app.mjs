@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {briefNote} from "./workouts.mjs";
 import {completed,weightTrend,recommend,describe} from "./diary-view.mjs";
 import {planSchema,readPlan,editPlan} from "./plans.mjs";
 import { randomBytes, timingSafeEqual, createHash, createHmac } from "node:crypto";
@@ -576,6 +577,13 @@ function changeSession(db,d,k,a,refs,fail){
     if(!old&&!ref&&(sessions.length||refs.length||d.neon?.length)&&a.distinct_session!==true)fail(409);
     if(!old&&sessions.length>=20)fail();
     const entry={...x,id:old?.id||crypto.randomUUID(),note:a.note??old?.note};
+    // Keep the source once. A verbatim replay in the coach's notes adds no evidence.
+    if(entry.notes&&entry.note?.trim()===entry.notes.trim())delete entry.notes;
+    if(entry.movements)entry.movements=entry.movements.map(m=>{
+      if(!m.notes||m.notes.trim()!==entry.note?.trim())return m;
+      const {notes,...fields}=m;
+      return fields;
+    });
     if(old?.original_note||old?.note&&old.note!==entry.note)entry.original_note=old.original_note||old.note;
     if(old)sessions[i]=entry;
     else sessions.push(entry);
@@ -656,8 +664,16 @@ export async function diaryTool(store,name,a,now=london(),feed){
       const sessions=d.sessions?.length?d.sessions:undefined;
       if(!sessions&&!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
       const view=completed(d,byDay.get(date)||[],wurq,db.wods?.[date]||published?.[date]);
-      if (compact) return [{date,hevy,completed:view.completed.map(({title})=>({title})),issues:view.issues,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
-        sessions:sessions?.map(({id,type,standard,benchmark,note})=>({id,type,standard,benchmark,note})),workout:d.actual,note:view.training_note,hasWurQ:!!wurq}];
+      // The dashboard exposes expandable originals. Correction reads already
+      // carry all inputs, so don't send another verbose rendering to the coach.
+      if(name!=="fitness_dashboard"||compact)for(const row of view.completed)delete row.details;
+      if (compact) return [{date,hevy,completed:view.completed,issues:view.issues,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
+        sessions:sessions?.map(({id,type,standard,benchmark})=>({id,type,standard,benchmark})),workout:d.actual,note:view.completed.length?undefined:briefNote(view.training_note),hasWurQ:!!wurq}];
+      if(name==="coach_brief"&&view.completed.length){
+        return [{date,completed:view.completed,issues:view.issues,reported_loads:view.reported_loads,
+          sessions:sessions?.map(({note,original_note,...facts})=>facts),
+          wurq_report:wurq&&briefNote(wurq,300)}];
+      }
       return [{date,hevy,sessions,import_refs:importRefs(d,byDay.get(date)||[],wurq),neon_results:d.neon||[],class_logged:!!d.classLogged,
         completed_programme:d.performed?.text,...view,original_note:name==="training_history"&&view.training_note!==d.note?d.note:undefined,workout:d.actual,wurq_report:wurq}];
     });

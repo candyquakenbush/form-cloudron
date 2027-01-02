@@ -195,7 +195,7 @@ export function completed(day,hevy,report,programme){
   for(const s of sessions){
     const lines=s.summary?.length?s.summary:s.results.map(line=>briefNote(line));
     delete s.summary;
-    if(lines.join("\n")!==s.results.join("\n"))s.details=s.results;
+    if(s.results.length&&lines.join("\n")!==s.results.join("\n"))s.details=s.results;
     s.results=lines;
   }
   const loads=[];
@@ -209,13 +209,17 @@ export function completed(day,hevy,report,programme){
   return {completed:sessions,reported_loads:loads.length?loads:undefined,issues:issues.length?issues:undefined,training_note:note||undefined};
 }
 
-// Only remove conversational framing and duplicate lines when saving a text
-// log. Keep numbers, negation and correction syntax intact for set analysis.
+// Compact unambiguous text at entry. Keep negation, correction syntax and
+// separate lines intact. The user's original message stays in chat.
 export function logText(text=""){
-  return text.trim().split("\n").map(line=>line.trim()
+  return text.trim().split("\n").map(line=>/^\s*(?:Correct (?:Hevy|Neon)|Separate session:)/i.test(line)?line:line.trim()
     .replace(/^(?:please\s+)?(?:log|record|add) (?:my |this |the )?(?:completed )?workout\s*[:–-]\s*/i,"")
     .replace(/^(?:I (?:just )?(?:completed|finished|did) (?:a |an )?)(?=\S)/i,"")
-    .replace(/^(?:in (?:today's|this) (?:workout|session),? )(?=\S)/i,""))
+    .replace(/^(?:in (?:today's|this) (?:workout|session),? )(?=\S)/i,"")
+    .replace(/([.!?]\s+)I (?:did|completed) (?=\d+ sets? of )/gi,"$1")
+    .replace(/\b(\d+) sets? of (\d+) (?:reps?|repetitions?)\b/gi,"$1 × $2")
+    .replace(/\b(\d+(?:\.\d+)?)\s*kilograms?\b/gi,"$1 kg")
+    .replace(/(\d+ × \d+) (?:at|with) (\d+(?:\.\d+)?\s*kg)\b/gi,"$1 @ $2"))
     .join("\n").trim()||text;
 }
 const uniq=xs=>[...new Set(xs.filter(Boolean))];
@@ -262,16 +266,20 @@ function movement(m){
   const notes=m.notes||"", loads=m.actual_kg||[];
   const pair=notes.match(/(?:^|\s)(\d+)\s*[×x]\s*(\d+)(?![.\d]|\s*kg)/i);
   const uniform=loads.length&&loads.every(v=>v===loads[0]);
-  const explicit=pair&&+pair[1]===m.sets&&m.successful_reps===m.sets*+pair[2]&&!caution.test(notes);
+  const explicit=pair&&+pair[1]===m.sets&&m.successful_reps===m.sets*+pair[2]&&
+    !/\b(?:planned|prescribed|attempted|instead|target|not|failed|seconds?)\b/i.test(notes)&&!caution.test(notes.split(/[.;]/)[0]);
   const reps=m.reps??(explicit?+pair[2]:null);
   const distance=notes.match(/\b(\d+)\s*[×x]\s*(\d+(?:\.\d+)?)\s*m\b/i);
-  const count=m.sets!=null?m.sets+(reps!=null?" × "+reps:
-    distance&&+distance[1]===m.sets?" × "+distance[2]+" m":" sets"):reps!=null?reps+" reps":"";
+  const units=qty=>new RegExp("\\bat least\\s+"+qty+"\\b","i").test(notes)?"≥"+qty:qty;
+  const unit=qty=>/\bcal(?:ories?)?\b/i.test(m.name)||new RegExp("\\b"+qty+"\\s*cal(?:ories?)?\\b","i").test(notes)?" cal":" reps";
+  const count=m.sets!=null?m.sets+(reps!=null?" × "+units(reps):
+    distance&&+distance[1]===m.sets?" × "+distance[2]+" m":" sets"):reps!=null?units(reps)+unit(reps):"";
   const load=loads.length?(uniform?loads[0]:loads.join(" / "))+" kg"+
     (/\b(?:per (?:dumbbell|kettlebell|hand|DB|KB)|each hand)\b/i.test(notes)?" each":""):"";
   const extra=[];
   if(m.successful_reps!=null&&!(m.sets&&reps!=null&&m.sets*reps===m.successful_reps)){
-    extra.push((/\bat least\b/i.test(notes)?"≥":"")+m.successful_reps+(count?" total reps":" reps"));
+    const qty=m.successful_reps;
+    extra.push(units(qty)+(count?" total":"")+unit(qty));
   }
   if(m.failed_attempts)extra.push(m.failed_attempts+" failed");
   if(m.largest_unbroken)extra.push(m.largest_unbroken+" unbroken");
@@ -283,7 +291,7 @@ function movement(m){
   if(intervals)extra.push(intervals[1]+" × "+intervals[2]+" s");
   if(/\b(?:close to|near) failure\b/i.test(notes)&&!/\b(?:not|never|wasn't)\b/i.test(notes))extra.push("near failure");
   else if(noteworthy.test(notes)||(!count&&!load&&!extra.length))extra.push(briefNote(notes,86));
-  if(caution.test(notes)&&!extra.some(t=>caution.test(t)||t.startsWith("≥"))){
+  if(caution.test(notes)&&!String(count).includes("≥")&&!extra.some(t=>caution.test(t)||t.startsWith("≥"))){
     extra.push(/\bRIR\b/.test(notes)?"RIR uncertain":"details uncertain");
   }
   return join([m.name,[count,load].filter(Boolean).join(" @ "),...extra]);
@@ -293,9 +301,14 @@ function sessionLines(x={}){
   const score=join([x.standard&&x.standard!=="unknown"&&(x.standard==="rx"?"Rx":first(x.standard)),
     rounds!=null&&rounds+(rounds===1?" round":" rounds")+(additional_reps?" + "+additional_reps+" reps":""),
     seconds!=null&&Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"),
-    x.rpe!=null&&"RPE "+x.rpe,x.effort]);
+    x.rpe!=null&&"RPE "+x.rpe,x.effort,x.confidence==="likely"&&"likely",x.confidence==="unknown"&&"details uncertain"]);
   const moves=(x.movements||[]).map(movement);
-  const notes=x.notes||(!moves.length&&!score?x.note:"");
-  const extra=notes&&notes.split(/(?<=[.!?])\s+|\n/).filter(t=>!moves.length||noteworthy.test(t)||caution.test(t)||/EMOM|AMRAP|time cap|interval/i.test(t)).join(" ");
+  const notes=x.notes||x.note||"";
+  const extra=notes.split(/(?<=[.!?])\s+|\n/).flatMap(t=>{
+    if(!moves.length||noteworthy.test(t)||caution.test(t))return [t];
+    const block=t.match(/\b\d+[- ]?min(?:ute)?s?\s+(?:core\s+)?(?:EMOM|AMRAP)\b/i);
+    if(block)return [block[0]];
+    return /EMOM|AMRAP/i.test(t)?[t]:[];
+  }).join(" ");
   return uniq([score,...moves,extra&&briefNote(extra,120)]);
 }

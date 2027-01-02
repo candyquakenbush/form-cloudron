@@ -554,3 +554,36 @@ const appLink=JSON.parse(readFileSync(new URL("./public/chat/app.webmanifest",im
 assert.equal(appLink.start_url,"/chat/");
 assert.equal(appLink.id,"/chat/");
 console.log("Chat home screen, legacy shortcut and separate settings launch passed");
+const fastWorkout=device("/chat/");
+await new Promise(r=>setImmediate(r));
+fastWorkout(`
+  db.h=[];db.wu=[];db.days={};db.targets=[2100,1900,100];session=false;
+  const typed="I completed a bench press workout. I did 4 sets of 8 reps at 40 kilograms";
+  saveDirect(directLog(typed));
+  assert.match(D().note,/4 × 8 @ 40 kg/);
+  assert(!D().note.includes("I did"));
+  const prior=plus(day,-1);
+  db.days[prior]={sessions:[{attendance:"confirmed",type:"Gym",note:"raw chat narrative without useful data ".repeat(12),
+     movements:[{name:"Squat",sets:3,reps:5,actual_kg:[60,60,60]}]}]};
+  const rows=coachHistory("review my training");
+  assert.equal(new Set(rows.map(r=>r.date)).size,rows.length);
+  assert.equal(rows.find(x=>x.date===prior).completed[0].results[0],"Squat · 3 × 5 @ 60 kg");
+  assert(!JSON.stringify(rows).includes("raw chat narrative"));
+  assert(JSON.stringify(coachHistory("original records")).includes("raw chat narrative"));
+  assert(D(prior).sessions[0].note.includes("raw chat narrative"));
+`);
+console.log("Chat shorthand and single dated coaching context passed");
+await fastWorkout(`(async()=>{
+  db.h=[{date:day,title:"Upper",id:"lift-a",ex:[["Cable row",[[30,8],[30,8],[30,8]]]]}];
+  db.days[day]={meals:[]};
+  recordEntry(day,{log:"I did 3 sets of 8 reps at 30 kg. Last set RPE 8"},"Added note");
+  assert.equal(workoutDay(day).completed.length,1);
+  assert.equal(D().classLogged,false);
+  assert.match(workoutDay(day).completed[0].results.join(" "),/RPE 8/);
+  db.days={};db.h=[];db.ai=online=true;provider="openrouter";session=false;
+  fetch=async(path,opts)=>({ok:true,json:async()=>({reply:"Noted",log:"I completed a row workout. I did 3 sets of 9 reps at 25 kilograms"})});
+  await ask("I did some rows and would like to log them");
+  assert.match(D().note,/3 × 9 @ 25 kg/);
+  assert.equal(D().classLogged,false);
+})()`);
+console.log("Imported workout note stays linked and model log uses compact notation");

@@ -361,6 +361,14 @@ header{flex-wrap:wrap}
 .weight small,.result>small{display:block;margin:6px 0 9px}
 .result summary small{flex:none;font-weight:500;min-width:52px}
 .result>summary span{font-weight:550}
+.result .lift{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;justify-content:space-between;padding:6px 0;line-height:1.4;font-size:14px;overflow-wrap:anywhere}
+.result .lift span{font-weight:550}
+.result .lift small{font-size:14px;max-width:100%;font-variant-numeric:tabular-nums}
+.result>details>summary{min-height:40px;display:flex;align-items:center;color:#594180;font-size:14px}
+.result>details>summary:after{content:"＋";margin-left:auto}
+.result>details[open]>summary:after{content:"−"}
+.result>details>summary::-webkit-details-marker{display:none}
+.result>details>p{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
 .neon>summary{display:grid;grid-template-columns:32px minmax(0,1fr) auto 16px;gap:6px;min-height:52px}
 .neon>summary span{white-space:normal;line-height:1.4;padding:8px 0}
 .neon>summary strong{font-size:13px;font-weight:500;color:#635972}
@@ -605,8 +613,15 @@ function activity(parent,recent,history=false){
       const details=add(box,"details","","result"),head=add(details,"summary");
       add(head,"small",date(r.date).split(" ").slice(0,2).join(" "));
       add(head,"span",s.title);
-      if(s.original&&s.original!==s.title)add(details,"small","Original · "+s.original);
-      add(details,"p",s.results?.join("\n")||"No further results recorded.");
+      for(const line of s.results||[]){
+        const lift=add(details,"div","","lift");
+        const [label,...values]=line.split(" · ");
+        add(lift,"span",label);
+        if(values.length)add(lift,"small",values.join(" · "));
+      }
+      if(!s.results?.length&&!s.wearable)add(details,"p","No further results recorded.");
+      const full=[s.original&&s.original!==s.title&&"Original · "+s.original,...(s.details||[])].filter(Boolean);
+      if(full.length)detail(details,"Full record",full.join("\n"));
       if(s.wearable&&r.wurq_report)detail(details,"WurQ report",r.wurq_report);
       if(s.class&&r.completed_programme)detail(details,"Prescribed programme",r.completed_programme);
       if(history&&r.date===data.day.date)details.open=true;

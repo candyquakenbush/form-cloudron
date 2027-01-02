@@ -2546,16 +2546,25 @@
       function summaryBar(){
         return tot().map((n,i)=>'<span><small>'+(i?'Protein':'Calories')+' · '+(day===today()?'Today':short(day))+'</small><strong>'+Math.round(n)+'</strong> / '+goal()[i]+(i?' g':' kcal')+meter(n,goal()[i])+'</span>').join('');
       }
+      function workoutDay(k){
+        const source=db.days[k]||{};
+        return workoutView.completed(source,db.h.filter(x=>x.date===k),db.wu.find(x=>x.date===k)?.text,W(k));
+      }
       function trainingArchive(){
         const keys=[...new Set([...Object.keys(db.days),...db.h.map(w=>w.date),...db.wu.map(w=>w.date)])]
           .filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&status(k)==="Done").sort().reverse();
+        const rows=keys.map(k=>{
+          const a=db.days[k]||{}, {completed}=workoutDay(k);
+          const title=completed.map(x=>x.title).join(" · ")||a.actual||"Training";
+          const search=[k,title,boardSummary(k),a.actual,a.note,...(a.sessions||[]).map(x=>x.original_note),
+            ...completed.flatMap(x=>[x.original,...x.results,...(x.details||[])]),db.wu.find(x=>x.date===k)?.text];
+          return {k,title,search:search.filter(Boolean).join(" ").toLowerCase()};
+        });
         show("Completed training",'<label>Search sessions<input type=search id="archiveSearch" placeholder="Movement, score or date"></label><div id="archiveRows"></div>');
         const render=()=>{
           const q=$("archiveSearch").value.toLowerCase();
-          $("archiveRows").innerHTML=keys.map(k=>{
-            const a=D(k),label=[k,boardSummary(k),a.actual,a.note,...(a.sessions||[]).map(s=>[s.type,s.benchmark,s.note].filter(Boolean).join(" · ")),...db.h.filter(x=>x.date===k).map(x=>x.title),...db.wu.filter(x=>x.date===k).map(x=>x.text)].filter(Boolean).join(' · ');
-            return label.toLowerCase().includes(q)?btn(esc(label),"go('"+k+"')","quiet"):'';
-          }).join("")||"No sessions found.";
+          $("archiveRows").innerHTML=rows.filter(x=>x.search.includes(q)).map(({k,title})=>
+            btn(esc(k+" · "+title),"go('"+k+"')","quiet")).join("")||"No sessions found.";
         };
         $("archiveSearch").oninput=render;render();
       }
@@ -2566,8 +2575,14 @@
         const workout=k=>{
           const a=db.days[k]||{}, h=db.h.filter(x=>x.date===k), u=db.wu.find(x=>x.date===k);
           if(!a.sessions?.length&&!a.neon?.length&&!h.length&&!u&&a.status!=="Done")return '';
-          const details=[boardSummary(k),a.note,...(a.sessions||[]).map(x=>[x.type,x.benchmark,x.standard,x.note].filter(Boolean).join(" · ")),...h.map(x=>x.title+' · '+x.ex.map(([l,s])=>l+' '+s.length+' sets').join(', ')),u&&'WurQ · '+u.text,a.performed?.text&&"Programme · "+a.performed.text].filter(Boolean);
-          return fold('<b>'+short(k)+'</b> &nbsp;'+esc(a.neon?.length?boardSummary(k).slice(0,52)+(boardSummary(k).length>52?'…':''):a.actual||h[0]?.title||a.sessions?.[0]?.type||(a.sessions?.length?"Workout":"WurQ")),esc(details.join('\n'))+"<br>"+btn("Review sets","editSets('"+k+"')"));
+          const view=workoutDay(k);
+          const title=view.completed.map(s=>s.title).join(" · ")||a.actual||"Workout";
+          const lines=view.completed.flatMap(s=>s.results).concat(view.issues||[]);
+          const full=view.completed.flatMap(s=>s.details||[]);
+          if(u)full.push("WurQ · "+u.text);
+          if(a.performed?.text)full.push("Programme · "+a.performed.text);
+          return fold('<b>'+short(k)+'</b> &nbsp;'+esc(title),lines.map(esc).join("<br>")+
+            (full.length?fold("Full record",full.map(esc).join("<br>")):"")+"<br>"+btn("Review sets","editSets('"+k+"')"));
         };
         const gap=groups.find(g=>g.left);
         const guide=trainingWeek(), pick=guide.find(r=>r.tag==="Prioritise");
@@ -2749,12 +2764,17 @@
         if(a.wurq)attachWurq(k,a.wurq);
         if(a.log||a.performed){
           d.status="Done";
-          d.classLogged=!!(d.classLogged||a.performed||!a.direct||a.actual==="CrossFit");
+          const imported=d.neon?.length||db.h.some(x=>x.date===k);
+          const kind=a.actual||workoutKind(a.log||"");
+          d.classLogged=!!(d.classLogged||a.performed||(!imported&&kind==="CrossFit"));
           delete d.train;delete d.setReview;
           if(a.performed)d.performed={title:a.performed.title,text:a.performed.text};
           if(a.direct)delete d.rest;
-          d.actual ||= a.actual||a.performed?.title||W(k)?.title||"Training";
-          if(a.log)d.note=a.replaceLog?a.log:[d.note,a.log].filter(Boolean).join(" · ");
+          d.actual ||= a.performed?.title||(imported?"Supplement":kind);
+          if(a.log){
+            const note=workoutView.logText(a.log);
+            d.note=a.replaceLog?note:[d.note,note].filter(Boolean).join(" · ");
+          }
         }
         const snapshot=()=>JSON.stringify([db.days[k],db.weights[k],db.wu.find(w=>w.date===k)]);
         const after=snapshot();
@@ -4675,6 +4695,14 @@ function reviewLegacy(day, workouts) {
           return dated({meal:{...meal,est:false}});
         }
       }
+      function workoutKind(log){
+        return /\b(?:crossfit|wod|fran|murph)\b/i.test(log)?"CrossFit":
+          /\b(?:ran|run|running)\b/i.test(log)?"Run":
+          /\b(?:swam|swim|swimming)\b/i.test(log)?"Swim":
+          /\b(?:cycled|cycling|bike)\b/i.test(log)?"Cycling":
+          /\b(?:bench|strength|deadlifts?|squats?|lifted)\b/i.test(log)?"Strength training":
+          /\bwalk\b/i.test(log)?"Walk":/\bclass\b/i.test(log)?"Class":"Training";
+      }
       function saveDirect(entry) {
         const {k,weight,meal,log,error}=entry;
         const reply=text=>say(text,false,null,true);
@@ -4698,13 +4726,8 @@ function reviewLegacy(day, workouts) {
             return choices("Another serving?",[["Add another",saveMeal],["Keep existing",()=>{}]],dateLabel+" · Matching calories and protein already logged.");
           return saveMeal();
         }
-        if(d.note?.toLowerCase()===log.toLowerCase())return reply(dateLabel+" · Workout already logged.");
-        const actual=/\b(?:crossfit|wod|fran|murph)\b/i.test(log)?"CrossFit":
-          /\b(?:ran|run|running)\b/i.test(log)?"Run":
-          /\b(?:swam|swim|swimming)\b/i.test(log)?"Swim":
-          /\b(?:cycled|cycling|bike)\b/i.test(log)?"Cycling":
-          /\b(?:bench|strength|deadlifts?|squats?|lifted)\b/i.test(log)?"Strength training":
-          /\bwalk\b/i.test(log)?"Walk":/\bclass\b/i.test(log)?"Class":"Training";
+        if(d.note?.toLowerCase()===workoutView.logText(log).toLowerCase())return reply(dateLabel+" · Workout already logged.");
+        const actual=workoutKind(log);
         const saveWorkout=()=>apply({log,actual}," · "+actual);
         if(d.status==="Rest"||d.rest||d.note||d.status==="Done"||d.classLogged||d.performed||d.neon?.length||d.sessions?.length||db.h.some(x=>x.date===k)||db.wu.some(x=>x.date===k)){
           return choices("Check workout",[[d.status==="Rest"||d.rest?"Mark as trained":"Add workout note",saveWorkout],["Cancel",()=>{}]],dateLabel+" already has a training or rest entry. Keep existing workout details and add this note?");
@@ -5053,6 +5076,24 @@ function reviewLegacy(day, workouts) {
         }
         return facts+"\n\n"+(room===Infinity?"Start with":"For 15 minutes, warm up briefly and start with")+" the gaps in priority order. "+(gaps.some(g=>g.name==="Side delts")?"Lateral raises target shoulder width directly. ":"")+(gaps.some(g=>g.name==="Upper/mid-back")?"A chest-supported row adds horizontal pulling without asking much of your lower back.":"")+"\n\n"+plan.join("\n")+"\n\nKeep 1–3 reps in reserve. If you’re doing a class, do these afterwards while you can still control each rep. Leave any unfinished sets for another day. You can stop at the minimum.";
       }
+      // One reconciled row per date, even when a class, chat and wearable overlap.
+      function coachHistory(text){
+        const words=text.toLowerCase().split(/\W+/).filter(w=>w.length>4);
+        const related=Object.keys(db.days).filter(k=>db.days[k].neon?.length &&
+          words.some(w=>boardSummary(k).toLowerCase().includes(w))).sort().reverse().slice(0,8);
+        const dates=new Set([...rolling(),...week(day),...db.h.slice(0,4).map(x=>x.date),
+          ...db.wu.slice(0,3).map(x=>x.date),...related]);
+        const detailed=/\b(?:original|verbatim|raw|exact|splits|set.by.set|full report)\b/i.test(text);
+        return [...dates].sort().reverse().map(date=>{
+          const d=db.days[date]||{},view=workoutDay(date),report=db.wu.find(x=>x.date===date)?.text;
+          const completed=view.completed.map(({title,results,details})=>
+            ({title,results:detailed&&details?details:results}));
+          return {date,status:d.status,rest:d.rest,completed,issues:view.issues,
+            notes:!completed.length&&d.note?workoutView.briefNote(d.note):undefined,
+            wurq:report?(detailed?report:workoutView.briefNote(report,340)):undefined,
+            meals:date===day?undefined:d.meals?.map(({title,cal,pro,carbs,fat})=>({title,cal,pro,carbs,fat}))};
+        });
+      }
       async function ask(text, image) {
         const k0=changesDate(text),mealDay=k0||day;
         const savedMeals=structuredClone(db.days[mealDay]?.meals||[]);
@@ -5069,16 +5110,10 @@ function reviewLegacy(day, workouts) {
             weighInsKg: Object.entries(db.weights).sort(([a],[b])=>b.localeCompare(a)).slice(0,40),
             weeklyWorkingSets: weeklySets(),
             classGuide: trainingWeek(),
-            relevantHistory: Object.keys(db.days).filter(k=>db.days[k].neon?.length && text.toLowerCase().split(/\W+/).some(x=>x.length>4 && boardSummary(k).toLowerCase().includes(x))).sort().reverse().slice(0,8).map(k=>[k,boardSummary(k)]),
             targets: goal(),
             totals: tot(),
-            week: week(day).map((k) => [k, W(k), D(k)]),
-            recent: rolling().map((k) => [k, D(k)]),
-            hevy: db.h.slice(0, 4),
-            wurq: db.wu
-              .slice(0, 3)
-              .map((w) => ({ ...w, performanceOnly: daySets(w.date).paired })),
-
+            recent: coachHistory(text),
+            programme:week(day).map(k=>[k,W(k)]).filter(([,p])=>p),
           };
         let r = await fetch("/coach", {
           method: "POST",

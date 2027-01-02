@@ -114,3 +114,44 @@ assert.equal(v.rolling.mixedDays,0);
 assert(v.rolling.targets.every(t=>t.min>0&&t.uncertain===4&&!t.shortfall));
 assert.equal(v.rolling.targets.length,5);
 console.log("Structured sessions, annotation, scaling, benchmarks, attempts and incomplete periods passed");
+
+// Compact projections are disposable. Correction reads must preserve the source.
+reset();
+const prose="I finished all the intervals and the last press was close to failure. "+"I recorded the full details here. ".repeat(12);
+const typed={type:"Intervals",attendance:"confirmed",rounds:3,additional_reps:0,standard:"scaled",notes:prose,
+  movements:[{name:"DB press",sets:3,actual_kg:[14,14,14],successful_reps:24,notes:"3 × 8, 14 kg per hand. Close to failure."},
+    {name:"Step up",sets:2,successful_reps:17,actual_kg:[10,12]},
+    {name:"Row",successful_reps:21,notes:"At least 21 calories. Final count unknown."},
+    {name:"Ring pull-up",prescribed_name:"Bar muscle-up",successful_reps:3,failed_attempts:1}]};
+const persisted=await save(typed,{note:prose});
+assert.equal(data.days[date].sessions[0].note,prose);
+assert(!data.days[date].sessions[0].notes);
+const saved=structuredClone(data);
+const readable=(await call("fitness_dashboard")).recent[0].completed[0];
+const preview=readable.results.join("\n");
+assert.match(preview,/Scaled · 3 rounds/);
+assert.match(preview,/DB press · 3 × 8 @ 14 kg each · near failure/);
+assert.match(preview,/2 sets @ 10 \/ 12 kg · 17 total reps/);
+assert.match(preview,/≥21/);
+assert.match(preview,/1 failed · instead of Bar muscle-up/);
+assert(!preview.includes("full details"));
+assert(readable.details.join(" ").includes(prose));
+for(const r of [await call("coach_brief"),await call("fitness_dashboard",{compact:true})]){
+  assert.equal(r.recent[0].completed.length,1);
+  assert(!JSON.stringify(r.recent).includes("full details"));
+}
+assert.equal((await call("training_history")).training[0].sessions[0].note,prose);
+assert.deepEqual(data,saved);
+reset({neon:[["WOD",[["Front squat","3 x 4 @ 40,40,40kg"],["WOD","6 + 3"]]]]});
+const wd=async()=> (await call("fitness_dashboard")).recent[0].completed;
+assert.match((await wd())[0].results.join(" "),/3 × 4 @ 40 kg/);
+await save({attendance:"confirmed",import_ref:"neon:WOD",rounds:5,additional_reps:1,movements:[{name:"Front squat",actual_kg:[35],sets:3,reps:4}]});
+assert.equal((await wd()).length,1);
+assert.match((await wd())[0].results.join(" "),/3 × 4 @ 35 kg/);
+assert.doesNotMatch((await wd())[0].results.join(" "),/40 kg|6 rounds/);
+reset({}, {h:[{date,id:"a",title:"Gym",ex:[["Bench press",[[40,6],[40,6],[45,4],[40,6]]]]}]});
+assert.match((await wd())[0].results.join(" "),/2 × 6 @ 40 kg, 4 @ 45 kg, 6 @ 40 kg/);
+await save({attendance:"confirmed",import_ref:"hevy:a",movements:[{name:"Bench press",actual_kg:[42],sets:4,reps:6}]});
+assert.equal((await wd()).length,1);
+assert.deepEqual((await wd())[0].results,["Bench press · 4 × 6 @ 42 kg"]);
+console.log("Compact history, corrections, varying loads, lower bounds and full originals passed");
