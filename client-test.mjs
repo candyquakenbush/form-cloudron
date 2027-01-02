@@ -2,10 +2,8 @@
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-const html = readFileSync(
-  new URL("./public/index.html", import.meta.url),
-  "utf8",
-);
+import {editorHTML} from "./render-shell.mjs";
+const html = editorHTML();
 assert(!/sk-[a-z0-9_-]{20}|api-key|BEGIN PRIVATE KEY/i.test(html));
 let cloud = null,
   n = 0;

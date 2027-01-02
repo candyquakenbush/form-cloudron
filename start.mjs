@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {editorHTML} from "./render-shell.mjs";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { storage } from "./nextcloud.mjs";
@@ -43,7 +44,7 @@ export const server = createServer(async (req, res) => {
       return res.end(body);
     }
     if (req.method === "GET" && Object.hasOwn(assets, path)) {
-      const bytes = readFileSync(
+      const bytes = path==="/"?editorHTML():readFileSync(
         new URL("./public/" + assets[path], import.meta.url),
       );
       res.writeHead(200, {

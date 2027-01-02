@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {reviewedDay} from "./workouts.mjs";
+export {reviewedDay};
 // Read-only demand estimates. No access to the schedule, nutritional targets or chat.
 const muscles = [
   [
@@ -313,78 +315,6 @@ function compare(now, prev) {
     ")" + (now.pace && prev.pace?.count===now.pace.count ?
       " · split range "+now.pace.spread+" s vs "+prev.pace.spread+" s" : "")
   );
-}
-
-// Resolve corrections at read time so a later sync or undo preserves the import.
-// Only one exact movement match can be corrected. Ambiguous imports stay intact.
-function projectSessions(day,workouts) {
-  if(!day.sessions?.length)return {day,workouts};
-  let neon=day.neon||[], check=false;
-  const sessions=[];
-  for(const x of day.sessions){
-    const ref=x.import_ref;
-    // Enrich a temporary projection only. A load correction must retain completed sets.
-    const moves=(x.movements||[]).map(m=>({...m}));
-    const remove=parts=>parts.filter(([label,value])=>{
-      const match=moves.find(m=>(m.prescribed_name||m.name).toLowerCase()===label.toLowerCase() &&
-        (m.sets!=null||m.prescribed_name||m.successful_reps!=null||m.actual_kg||m.failed_attempts!=null));
-      if(!match)return true;
-      if(parts.filter(([n])=>n.toLowerCase()===label.toLowerCase()).length>1){check=true;return true}
-      if(!match.prescribed_name){
-        const sets=Array.isArray(value)?value.filter(([,r])=>r>0).length:
-          Number(value.match(/^(\d{1,2})\s*[x×]\s*[1-9]/i)?.[1]);
-        if(sets&&!match.sets)match.sets=sets;
-      }
-      return false;
-    });
-    if(ref?.startsWith("hevy:")){
-      const match=workouts.filter(w=>"hevy:"+(w.id||w.title)===ref);
-      if(match.length!==1){check=true;continue}
-      const w=match[0];
-      workouts=workouts.map(h=>h===w?{...h,ex:remove(h.ex)}:h);
-    }else if(ref?.startsWith("neon:")){
-      const match=neon.filter(([t])=>"neon:"+t===ref);
-      if(match.length!==1){check=true;continue}
-      neon=neon.map(pair=>pair===match[0]?[pair[0],remove(pair[1])]:pair);
-    }else if(ref==="diary"){
-      day={...day,note:"",performed:undefined,actual:""};
-    }
-    sessions.push({...x,movements:moves});
-  }
-  return {day:{...day,sessions,neon},workouts,check};
-}
-export function reviewedDay(day, workouts) {
-  const legacy=reviewLegacy(day,workouts);
-  const result=projectSessions(legacy.day,legacy.workouts);
-  if(legacy.check)result.check=true;
-  return result;
-}
-function reviewLegacy(day, workouts) {
-  // Ignore exact import replays in projections only. Preserve all raw records.
-  if (day.neon?.length>1) {
-    const unique=new Map(day.neon.map(session=>[JSON.stringify(session),session]));
-    if (unique.size<day.neon.length) day={...day,neon:[...unique.values()]};
-  }
-  const note = day.note || "";
-  if (!/^Correct /mi.test(note)) return {day,workouts};
-  let neon = day.neon || [], check = false;
-  const lines = [];
-  for (const line of note.split("\n")) {
-    const m = line.match(/^Correct (Hevy|Neon) (.+?): (.+)$/i);
-    if (!m) { lines.push(line); continue; }
-    const gym = m[1].toLowerCase()==="hevy";
-    const groups = gym ? workouts.map(w=>w.ex) : neon.map(pair=>pair[1]);
-    const matches = groups.flat().filter(([name])=>name.toLowerCase()===m[2].toLowerCase());
-    if (matches.length!==1) { check=true; continue; }
-    const skip = /^skipped$/i.test(m[3]);
-    const sets = m[3].split(/,\s*/).map(s=>s.match(/^(\d+(?:\.\d+)?)\s*kg\s*[x×]\s*(\d+)$/i));
-    if (gym && !skip && sets.some(s=>!s || +s[2]<1)) { check=true; continue; }
-    const replace = parts => parts.flatMap(pair=>pair!==matches[0] ? [pair] : skip ? [] :
-      [[pair[0], gym ? sets.map(s=>[+s[1],+s[2]]) : m[3]]]);
-    if (gym) workouts=workouts.map(w=>({...w,ex:replace(w.ex)}));
-    else neon=neon.map(([title,parts])=>[title,replace(parts)]);
-  }
-  return {day:{...day,neon,note:lines.join("\n")},workouts,check};
 }
 
 function analyseWeek(db, dates, today, index, state) {

@@ -58,5 +58,8 @@ extension/*
 !overview-test.mjs
 !plans.mjs
 !diary-view.mjs
+!workouts.mjs
+!render-shell.mjs
+!public/chat/
 !planning-test.mjs
 !session-test.mjs
