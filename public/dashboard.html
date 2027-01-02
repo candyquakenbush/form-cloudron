@@ -362,6 +362,7 @@ header{flex-wrap:wrap}
 .result summary small{flex:none;font-weight:500;min-width:52px}
 .result>summary span{font-weight:550}
 .result .lift{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;justify-content:space-between;padding:6px 0;line-height:1.4;font-size:14px;overflow-wrap:anywhere}
+.result .lift:last-child{padding-bottom:12px}
 .result .lift span{font-weight:550}
 .result .lift small{font-size:14px;max-width:100%;font-variant-numeric:tabular-nums}
 .result>details>summary{min-height:40px;display:flex;align-items:center;color:#594180;font-size:14px}
@@ -620,8 +621,6 @@ function activity(parent,recent,history=false){
         if(values.length)add(lift,"small",values.join(" · "));
       }
       if(!s.results?.length&&!s.wearable)add(details,"p","No further results recorded.");
-      const full=[s.original&&s.original!==s.title&&"Original · "+s.original,...(s.details||[])].filter(Boolean);
-      if(full.length)detail(details,"Full record",full.join("\n"));
       if(s.wearable&&r.wurq_report)detail(details,"WurQ report",r.wurq_report);
       if(s.class&&r.completed_programme)detail(details,"Prescribed programme",r.completed_programme);
       if(history&&r.date===data.day.date)details.open=true;
@@ -650,12 +649,11 @@ function neon(panel,classes){
     const a=c.advice||{},title=c.description||c.title||c.type||c.summary||"Class";
     add(head,"small",day);add(head,"span",title);
     add(head,"strong",a.programmeChanged?"Review":a.priority||"",a.priority==="Prioritise"?"pick":"");
-    add(el,"b",title);
     if(a.programmeChanged)add(el,"p","The programme changed after this plan was agreed. Check the advice before using it.","note");
     for(const [label,body] of [[a.source,a.reason],["Scaling",a.scaling],["Overlap",a.overlap],["Accessory",a.accessory],["Details",a.details]])
       if(body)add(el,"p",label+" · "+body);
-    add(el,"small","Prescribed programme");
-    add(el,"p",[c.title&&!c.text?.includes(c.title)&&c.title,c.text||c.summary||"Details unavailable"].filter(Boolean).join("\n"));
+    add(el,"small",c.programme_source==="WodBoard"?"Prescribed programme · WodBoard":"Prescribed programme");
+    add(el,"p",[c.title&&c.title!==title&&!c.text?.includes(c.title)&&c.title,c.text||c.summary||"Details unavailable"].filter(Boolean).join("\n"));
   }
 }
 function show(){

@@ -104,11 +104,35 @@ const cleanNote=(note,scored,load)=>String(note||"")
     .replace(/^(?:loads? unknown|no load reported)\.?$/i,""):x).filter(Boolean).join("\n");
 const validScore=([,s])=>s&&!/^(?:\(Deleted workout\)|dns|did not start|skipped)$/i.test(s);
 function gymTitle(h){
-  if(h.title&&!generic.test(h.title)&&!/^weekend|^(?:morning|evening|afternoon|night|lunch)(?: workout)?$/i.test(h.title))return h.title;
+  if(h.title&&!generic.test(h.title)&&!/^weekend|^(?:morning|evening|afternoon|night|lunch)(?: workout)?$|^[^\p{L}\d]*today['’]s workout$/iu.test(h.title))return h.title;
   const names=h.ex.map(([n])=>n).join(" ");
   const top=/bench|pull.?up|pulldown|fly|lateral raise|chin.?up/i.test(names);
   if(top&&/hip thrust|glute/i.test(names))return "Upper body & glutes";
   return h.ex.slice(0,2).map(([n])=>n.split(" (")[0]).join(" & ")||"Gym";
+}
+// A chat annotation describes the performance. Its free-text preamble cannot
+// establish who provided the class prescription. Keep the saved source intact.
+const programmeLead=/^(?:(?:the )?(?:user|athlete)[ -](?:supplied|provided|shared)|(?:supplied|provided) by (?:the )?(?:user|athlete))\s+(?:the\s+)?(?:actual\s+)?(?:program(?:me)?|programming|workout plan)\s*[:–—-]\s*/i;
+export function performanceNotes(text="",preview=false){
+  if(typeof text!=="string")return "";
+  if(!preview)return text.replace(/(^|[.!?]\s+|\n)([^.?!\n]+)/g,(_,start,line)=>start+line.replace(programmeLead,"Programme: "));
+  return text.split(/(?<=[.!?])\s+|\n/).map(t=>{
+    return programmeLead.test(t.trim())||/^(?:prescribed |actual )?program(?:me)?\s*:/i.test(t.trim())?"":t;
+  }).filter(Boolean).join("\n");
+}
+// Older sessions didn't have per-time confidence. Only use qualifiers tied
+// to a finish or matching duration, never uncertainty about reps or loads.
+export function estimatedTime(x){
+  if(x.elapsed_seconds==null)return false;
+  if(typeof x.time_estimated==="boolean")return x.time_estimated;
+  const words=[x.notes,x.note].filter(Boolean).join("\n");
+  if(/\b(?:approx(?:imate(?:ly)?)?\.?|estimated?|uncertain|rough)\s+(?:finish(?:ing)?(?: time)?|elapsed time|time|duration)\b(?!\s+cap)|\b(?:finish(?:ing)? time|elapsed time|time|duration)\s+(?:was |is )?(?:approx(?:imate(?:ly)?)?|estimated|uncertain)\b/i.test(words))return true;
+  for(const hit of words.matchAll(/(?:≈|~|\b(?:about|around|roughly|approximately|approx\.?|maybe|estimated|I think I finished (?:in|at)))\s*(\d+)(?::([0-5]\d)\b|\s*(min(?:ute)?s?|s(?:ec(?:ond)?s?)?)\b)/gi)){
+    if(/\b(?:rest|target|cap|planned)\s*(?:of|was|is|:)?\s*$/i.test(words.slice(0,hit.index)))continue;
+    const value=hit[3]?.toLowerCase().startsWith("s")?+hit[1]:+hit[1]*60+Number(hit[2]||0);
+    if(value===x.elapsed_seconds)return true;
+  }
+  return false;
 }
 function structured(x){
   const moves=(x.movements||[]).map(m=>[m.name||m.prescribed_name,
@@ -117,7 +141,7 @@ function structured(x){
     m.largest_unbroken&&m.largest_unbroken+" unbroken",m.linked_reps&&m.linked_reps+" linked",m.notes].filter(Boolean).join(" · "));
   return [x.standard&&x.standard!=="unknown"&&(x.standard==="rx"?"Rx":first(x.standard)),
     x.rounds!=null&&formatScore(x.rounds+" + "+(x.additional_reps??0)),
-    x.elapsed_seconds!=null&&x.elapsed_seconds+" s",...moves,x.notes,x.note].filter(Boolean);
+    x.elapsed_seconds!=null&&(estimatedTime(x)?"≈":"")+x.elapsed_seconds+" s",...moves,performanceNotes(x.notes),x.note].filter(Boolean);
 }
 // Expand independent sessions. Linked corrections, wearable evidence and the
 // legacy class note annotate the result they describe, never a second workout.
@@ -193,7 +217,7 @@ export function completed(day,hevy,report,programme){
     (sessions.find(x=>x.class)||sessions[0]).wearable=true;
   }
   for(const s of sessions){
-    const lines=s.summary?.length?s.summary:s.results.map(line=>briefNote(line));
+    const lines=s.summary??s.results.map(line=>briefNote(line));
     delete s.summary;
     if(s.results.length&&lines.join("\n")!==s.results.join("\n"))s.details=s.results;
     s.results=lines;
@@ -274,7 +298,7 @@ function movement(m){
     !/\b(?:planned|prescribed|attempted|instead|target|not|failed|seconds?)\b/i.test(notes)&&!caution.test(notes.split(/[.;]/)[0]);
   const reps=m.reps??(explicit?+pair[2]:null);
   const distance=notes.match(/\b(\d+)\s*[×x]\s*(\d+(?:\.\d+)?)\s*m\b/i);
-  const conditional=/\b(?:if|assuming|inferred|estimated|roughly|approx(?:imately)?)\b/i.test(notes);
+  const conditional=/\b(?:if|assuming|inferred|estimates?|estimated|roughly|approx(?:imate(?:ly)?)?)\b/i.test(notes);
   const units=qty=>new RegExp("\\bat least\\s+"+qty+"\\b","i").test(notes)?"≥"+qty:(conditional?"≈":"")+qty;
   const unit=qty=>/\bcal(?:ories?)?\b/i.test(m.name)||new RegExp("\\b"+qty+"\\s*cal(?:ories?)?\\b","i").test(notes)?" cal":" reps";
   const count=m.sets!=null?m.sets+(reps!=null?" × "+units(reps):
@@ -291,7 +315,7 @@ function movement(m){
   if(m.linked_reps)extra.push(m.linked_reps+" linked");
   if(m.prescribed_name&&m.prescribed_name!==m.name)extra.push("instead of "+m.prescribed_name);
   if(m.practice)extra.push("practice");
-  if(m.confidence&&m.confidence!=="confirmed")extra.push(m.confidence==="likely"?"likely":"unconfirmed");
+  if(m.confidence&&m.confidence!=="confirmed"&&!(m.confidence==="likely"&&[count,...extra].some(t=>String(t).includes("≈"))))extra.push(m.confidence==="likely"?"likely":"unconfirmed");
   const intervals=notes.match(/(\d+) (?:intervals|rounds) of (\d+) seconds?/i);
   if(intervals)extra.push(intervals[1]+" × "+intervals[2]+" s");
   if(/\b(?:close to|near) failure\b/i.test(notes)&&!/\b(?:not|never|wasn't)\b/i.test(notes))extra.push("near failure");
@@ -306,10 +330,10 @@ function sessionLines(x={}){
   const {rounds,additional_reps,elapsed_seconds:seconds}=x;
   const score=join([x.standard&&x.standard!=="unknown"&&(x.standard==="rx"?"Rx":first(x.standard)),
     rounds!=null&&rounds+(rounds===1?" round":" rounds")+(additional_reps?" + "+additional_reps+" reps":""),
-    seconds!=null&&Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"),
+    seconds!=null&&(estimatedTime(x)?"≈":"")+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"),
     x.rpe!=null&&"RPE "+x.rpe,x.effort,x.confidence==="likely"&&"likely",x.confidence==="unknown"&&"details uncertain"]);
   const moves=(x.movements||[]).map(movement);
-  const notes=x.notes||x.note||"";
+  const notes=performanceNotes(x.notes||x.note,true);
   const extra=notes.split(/(?<=[.!?])\s+|\n/).flatMap(t=>{
     const ladder=t.match(/^\d+(?:-\d+){2,}(?=[;:.\s]|$)/);
     if(ladder&&!caution.test(t)&&!noteworthy.test(t))return [ladder[0]];

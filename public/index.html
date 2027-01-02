@@ -2374,6 +2374,7 @@
             key,
             {
               ...describeWod({ key, lines: [w.type, ...w.text.split("\n")] }),
+              programme_source:"WodBoard",
               type: w.type,
             },
           ]),
@@ -2578,11 +2579,10 @@
           const view=workoutDay(k);
           const title=view.completed.map(s=>s.title).join(" · ")||a.actual||"Workout";
           const lines=view.completed.flatMap(s=>s.results).concat(view.issues||[]);
-          const full=view.completed.flatMap(s=>s.details||[]);
-          if(u)full.push("WurQ · "+u.text);
-          if(a.performed?.text)full.push("Programme · "+a.performed.text);
           return fold('<b>'+short(k)+'</b> &nbsp;'+esc(title),lines.map(esc).join("<br>")+
-            (full.length?fold("Full record",full.map(esc).join("<br>")):"")+"<br>"+btn("Review sets","editSets('"+k+"')"));
+            (u?fold("WurQ report",esc(u.text)):"")+
+            (a.performed?.text?fold("Prescribed programme",esc(a.performed.text)):"")+
+            "<br>"+btn("Review sets","editSets('"+k+"')"));
         };
         const gap=groups.find(g=>g.left);
         const guide=trainingWeek(), pick=guide.find(r=>r.tag==="Prioritise");

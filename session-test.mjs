@@ -135,7 +135,7 @@ assert.match(preview,/2 sets @ 10 \/ 12 kg · 17 total reps/);
 assert.match(preview,/≥21/);
 assert.match(preview,/1 failed · instead of Bar muscle-up/);
 assert(!preview.includes("full details"));
-assert(readable.details.join(" ").includes(prose));
+assert(!readable.details);
 for(const r of [await call("coach_brief"),await call("fitness_dashboard",{compact:true})]){
   assert.equal(r.recent[0].completed.length,1);
   assert(!JSON.stringify(r.recent).includes("full details"));
@@ -168,3 +168,42 @@ assert.doesNotMatch(cap,/·\s*·/);
 assert.doesNotMatch(cap,/At least 18/);
 reset({}, {h:[{date,title:"Upper",ex:[["Curl",[[8,11],[8,10],[8,9]]]]}]});
 assert.deepEqual((await wd())[0].results,["Curl · 11 / 10 / 9 reps @ 8 kg"]);
+
+// Source and finish-time confidence are independent of class attendance.
+reset({sessions:[{id:"example",type:"CrossFit",benchmark:"Sprint",standard:"modified",attendance:"confirmed",
+  conditioning:"mixed",elapsed_seconds:900,confidence:"confirmed",source:"User report",
+  notes:"Approximate finish 15 minutes. User supplied actual programme: AMRAP 18 bike, jumps. Started too fast.",
+  note:"I think I finished at 15 minutes. I pushed the pace too early.",
+  movements:[{name:"Bike (calories)",reps:54,confidence:"likely",notes:"Approximate; 2 short."}]}]});
+const unedited=structuredClone(data);
+const results=(await wd())[0].results.join(" ");
+assert.match(results,/Modified · ≈15:00/);
+assert.match(results,/≈54 cal/);
+assert.doesNotMatch(results,/User supplied|AMRAP|programme|likely/);
+assert.equal((await week()).conditioning[1].confirmedDays,1);
+for(const name of ["coach_brief","training_history"]){
+  const view=await call(name);
+  const x=(view.recent||view.training)[0].sessions[0];
+  assert.equal(x.time_estimated,true);
+  assert.equal(x.source,"User report");
+  assert.match(x.notes,/Started too fast/);
+  assert.doesNotMatch(x.notes,/User supplied/i);
+  if(name==="training_history")assert.equal(x.note,unedited.days[date].sessions[0].note);
+}
+assert.deepEqual(data,unedited);
+const scheduled=await diaryTool(store,"neon_week",{date},date,{read:async()=>({data:{programme:{[date]:{text:"Sprint"}}}})});
+assert.equal(scheduled.classes[0].programme_source,"WodBoard");
+reset({}, {wods:{[date]:{text:"Self programmed"}}});
+assert.equal((await call("neon_week")).classes[0].programme_source,undefined);
+for(const [notes,flag,approx] of [
+  ["Approximately 4 reps lost.",undefined,false],["Estimated time cap 15 minutes.",undefined,false],
+  ["Last few reps uncertain.",true,true],["Finished in about 15 minutes.",undefined,true],
+  ["Estimated finish time later confirmed.",false,false],["Rest about 15 seconds.",undefined,false]
+]){
+  reset();
+  await save({type:"Sprint",attendance:"confirmed",elapsed_seconds:900,notes,...(flag==null?{}:{time_estimated:flag})});
+  assert.equal((await wd())[0].results[0],(approx?"≈":"")+"15:00",notes);
+}
+reset();
+await assert.rejects(save({attendance:"confirmed",time_estimated:true}),{status:400});
+console.log("Programme source, independent time confidence and preserved original performance passed");

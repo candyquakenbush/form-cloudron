@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {briefNote} from "./workouts.mjs";
+import {briefNote,estimatedTime,performanceNotes} from "./workouts.mjs";
 import {completed,weightTrend,recommend,describe} from "./diary-view.mjs";
 import {planSchema,readPlan,editPlan} from "./plans.mjs";
 import { randomBytes, timingSafeEqual, createHash, createHmac } from "node:crypto";
@@ -527,7 +527,7 @@ const workoutSchema = (() => {
     import_ref:{...str(300),description:"Exact import_refs entry from training_history. One overlay per source."},
     attendance:choice("confirmed","unknown","absent"),standard:choice("rx","scaled","modified","unknown"),
     benchmark:str(),conditioning:choice("aerobic","mixed","high_intensity"),
-    rounds:count,additional_reps:count,elapsed_seconds:seconds,active_seconds:seconds,
+    rounds:count,additional_reps:count,elapsed_seconds:seconds,time_estimated:{type:"boolean",description:"True if the reported finish time is approximate. Independent of attendance."},active_seconds:seconds,
     rest_seconds:list(seconds),effort:str(),rpe:num(10,0,"number"),movements:list(move),
     notes:str(1800),source:str(),confidence
   });
@@ -563,6 +563,7 @@ function changeSession(db,d,k,a,refs,fail){
   }else{
     const x=a.session;
     if(!validWorkout(x)||JSON.stringify(x).length>16000||a.note!=null&&(typeof a.note!=="string"||a.note.length>1800))fail();
+    if(x.time_estimated!=null&&x.elapsed_seconds==null)fail();
     if(x.active_seconds>x.elapsed_seconds || x.neon_date && (!Number.isFinite(Date.parse(x.neon_date))||
       new Date(x.neon_date).toISOString().slice(0,10)!==x.neon_date))fail();
     for(const m of x.movements||[]){
@@ -579,6 +580,8 @@ function changeSession(db,d,k,a,refs,fail){
     const entry={...x,id:old?.id||crypto.randomUUID(),note:a.note??old?.note};
     // Keep the source once. A verbatim replay in the coach's notes adds no evidence.
     if(entry.notes&&entry.note?.trim()===entry.notes.trim())delete entry.notes;
+    if(entry.notes)entry.notes=performanceNotes(entry.notes);
+    if(estimatedTime(entry))entry.time_estimated=true;
     if(entry.movements)entry.movements=entry.movements.map(m=>{
       if(!m.notes||m.notes.trim()!==entry.note?.trim())return m;
       const {notes,...fields}=m;
@@ -661,12 +664,16 @@ export async function diaryTool(store,name,a,now=london(),feed){
         seen.add(id);hevy.push(compact ? h.title : {title:h.title,exercises:h.ex.map(([name,sets])=>({name,kg_reps:sets}))});
       }
       const wurq=reports.get(date)?.text;
-      const sessions=d.sessions?.length?d.sessions:undefined;
+      // Normalise old generated annotations on read. Leave the original user
+      // report and stored session intact, including the underlying revision.
+      const sessions=d.sessions?.length?d.sessions.map(x=>({
+        ...x,...(x.notes?{notes:performanceNotes(x.notes)}:{}),
+        ...(estimatedTime(x)?{time_estimated:true}:{})
+      })):undefined;
       if(!sessions&&!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
       const view=completed(d,byDay.get(date)||[],wurq,db.wods?.[date]||published?.[date]);
-      // The dashboard exposes expandable originals. Correction reads already
-      // carry all inputs, so don't send another verbose rendering to the coach.
-      if(name!=="fitness_dashboard"||compact)for(const row of view.completed)delete row.details;
+      // Full inputs remain available via training_history and editor search.
+      for(const row of view.completed)delete row.details;
       if (compact) return [{date,hevy,completed:view.completed,issues:view.issues,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
         sessions:sessions?.map(({id,type,standard,benchmark})=>({id,type,standard,benchmark})),workout:d.actual,note:view.completed.length?undefined:briefNote(view.training_note),hasWurQ:!!wurq}];
       if(name==="coach_brief"&&view.completed.length){
@@ -743,7 +750,8 @@ export async function diaryTool(store,name,a,now=london(),feed){
     published=source?.programme;
     const classes=Array.from({length:7},(_,i)=>{
       const date=dates[i],w=db.wods?.[date]||source?.programme?.[date];
-      return w?{date,type:w.type,title:w.title,text:w.text}:{date,missing:true};
+      return w?{date,type:w.type,title:w.title,text:w.text,
+        programme_source:w===published?.[date]?"WodBoard":undefined}:{date,missing:true};
     });
     if(name==="weekly_plan"||name==="change_plan"){
       if(db.pauseMemory)fail(403);
@@ -786,8 +794,8 @@ export async function diaryTool(store,name,a,now=london(),feed){
       overview={...profile(record.tag),sets,programme,weight,recent:latest,periods,trainingWeek,
         freshness:{lastTrainingInWeek:latest[0]?.date,feed:source?.updated??null,
           lastWeight:Object.keys(db.weights||{}).filter(d=>d<=end && db.weights[d]>0).sort().at(-1)},
-        evidence:"Programme is planned only. Never infer Rx. Check actual results and corrections. Past days with no training are presumed rest until a workout arrives. load.inferredRest is part of load.rest. Today stays open. Inferred rest does not establish recovery. Meal logs may be partial."};
-    } else overview={week:sets,today:now,plan,weight,classes:compact?classes.map(({date,title,type,text,description,advice})=>({date,priority:advice?.priority,summary:description||title||text?.slice(0,90)||type||"Unavailable"})):classes,feedUpdated:source?.updated,recent,
+        evidence:"programme_source identifies the prescription. Session source identifies performance. time_estimated and ≈ mark estimates. Programme is planned only. Never infer Rx. Check actual results and corrections. Past days with no training are presumed rest until a workout arrives. load.inferredRest is part of load.rest. Today stays open. Inferred rest does not establish recovery. Meal logs may be partial."};
+    } else overview={week:sets,today:now,plan,weight,classes:compact?classes.map(({date,title,type,text,description,advice,programme_source})=>({date,programme_source,priority:advice?.priority,summary:description||title||text?.slice(0,90)||type||"Unavailable"})):classes,feedUpdated:source?.updated,recent,
       trainingWeek:compact ? {checks:trainingWeek.checks,gymnastics:trainingWeek.gymnastics,rolling:trainingWeek.rolling,sessions:trainingWeek.sessions,summary:trainingWeek.summary,priorities:trainingWeek.priorities,load:trainingWeek.load,
         development:trainingWeek.development,conditioning:trainingWeek.conditioning,
         coverage:trainingWeek.coverage.map(({name,status})=>({name,status}))} : trainingWeek};
