@@ -250,6 +250,10 @@ function groups(values,render){
   return parts.join(", ");
 }
 function gymSets([name,sets]){
+  if(sets.length>1 && sets[0][0]!=null && sets.every(([kg,n])=>kg===sets[0][0]&&n!=null)
+      && sets.some(([,n])=>n!==sets[0][1])){
+    return join([name,sets.map(([,n])=>n).join(" / ")+" reps @ "+sets[0][0]+" kg"]);
+  }
   const values=sets.map(([kg,reps])=>(reps??"–")+(kg!=null?" @ "+kg+" kg":" reps"));
   return join([name,groups(values,(s,n)=>n===1?s:n+" × "+s)]);
 }
@@ -270,7 +274,8 @@ function movement(m){
     !/\b(?:planned|prescribed|attempted|instead|target|not|failed|seconds?)\b/i.test(notes)&&!caution.test(notes.split(/[.;]/)[0]);
   const reps=m.reps??(explicit?+pair[2]:null);
   const distance=notes.match(/\b(\d+)\s*[×x]\s*(\d+(?:\.\d+)?)\s*m\b/i);
-  const units=qty=>new RegExp("\\bat least\\s+"+qty+"\\b","i").test(notes)?"≥"+qty:qty;
+  const conditional=/\b(?:if|assuming|inferred|estimated|roughly|approx(?:imately)?)\b/i.test(notes);
+  const units=qty=>new RegExp("\\bat least\\s+"+qty+"\\b","i").test(notes)?"≥"+qty:(conditional?"≈":"")+qty;
   const unit=qty=>/\bcal(?:ories?)?\b/i.test(m.name)||new RegExp("\\b"+qty+"\\s*cal(?:ories?)?\\b","i").test(notes)?" cal":" reps";
   const count=m.sets!=null?m.sets+(reps!=null?" × "+units(reps):
     distance&&+distance[1]===m.sets?" × "+distance[2]+" m":" sets"):reps!=null?units(reps)+unit(reps):"";
@@ -290,9 +295,10 @@ function movement(m){
   const intervals=notes.match(/(\d+) (?:intervals|rounds) of (\d+) seconds?/i);
   if(intervals)extra.push(intervals[1]+" × "+intervals[2]+" s");
   if(/\b(?:close to|near) failure\b/i.test(notes)&&!/\b(?:not|never|wasn't)\b/i.test(notes))extra.push("near failure");
-  else if(noteworthy.test(notes)||(!count&&!load&&!extra.length))extra.push(briefNote(notes,86));
-  if(caution.test(notes)&&!String(count).includes("≥")&&!extra.some(t=>caution.test(t)||t.startsWith("≥"))){
-    extra.push(/\bRIR\b/.test(notes)?"RIR uncertain":"details uncertain");
+  else if((noteworthy.test(notes)&&!(/^At least \d+; reached\b/i.test(notes)&&String(count).includes("≥")))||
+      (!count&&!load&&!extra.length))extra.push(briefNote(notes,86));
+  if(caution.test(notes)&&!/[≥≈]/.test(String(count))&&!extra.some(t=>caution.test(t)||/^[≥≈]/.test(t))){
+    if(!(/\bRIR\b/i.test(notes)&&extra.includes("near failure")))extra.push("details uncertain");
   }
   return join([m.name,[count,load].filter(Boolean).join(" @ "),...extra]);
 }
@@ -305,10 +311,14 @@ function sessionLines(x={}){
   const moves=(x.movements||[]).map(movement);
   const notes=x.notes||x.note||"";
   const extra=notes.split(/(?<=[.!?])\s+|\n/).flatMap(t=>{
+    const ladder=t.match(/^\d+(?:-\d+){2,}(?=[;:.\s]|$)/);
+    if(ladder&&!caution.test(t)&&!noteworthy.test(t))return [ladder[0]];
+    if(/\border (?:was )?inferred\b/i.test(t))return ["Movement order inferred"];
+    if(/\b(?:exact )?(?:\w+ ){0,3}rep counts? unknown\b/i.test(t)&&t.length<55)return ["Reps unknown"];
     if(!moves.length||noteworthy.test(t)||caution.test(t))return [t];
     const block=t.match(/\b\d+[- ]?min(?:ute)?s?\s+(?:core\s+)?(?:EMOM|AMRAP)\b/i);
     if(block)return [block[0]];
     return /EMOM|AMRAP/i.test(t)?[t]:[];
-  }).join(" ");
-  return uniq([score,...moves,extra&&briefNote(extra,120)]);
+  });
+  return uniq([score,...moves,extra.length&&briefNote(join(extra),160)]);
 }

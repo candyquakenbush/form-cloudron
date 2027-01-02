@@ -155,3 +155,15 @@ await save({attendance:"confirmed",import_ref:"hevy:a",movements:[{name:"Bench p
 assert.equal((await wd()).length,1);
 assert.deepEqual((await wd())[0].results,["Bench press · 4 × 6 @ 42 kg"]);
 console.log("Compact history, corrections, varying loads, lower bounds and full originals passed");
+reset();
+await save({attendance:"confirmed",type:"Circuit",notes:"12-10-8; completed opening round. Stopped at the cap. Movement order inferred from the card.",
+  movements:[{name:"Bike (calories)",reps:28,notes:"28 calories if performed in order."},
+    {name:"Step ups",reps:18,notes:"At least 18; reached the last round, exact number unknown."}]});
+const cap=(await wd())[0].results.join(" ");
+assert.match(cap,/≈28 cal/);
+assert.match(cap,/≥18 reps/);
+assert.match(cap,/12-10-8/);
+assert.match(cap,/Movement order inferred/);
+assert.doesNotMatch(cap,/At least 18/);
+reset({}, {h:[{date,title:"Upper",ex:[["Curl",[[8,11],[8,10],[8,9]]]]}]});
+assert.deepEqual((await wd())[0].results,["Curl · 11 / 10 / 9 reps @ 8 kg"]);
