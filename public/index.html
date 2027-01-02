@@ -1679,6 +1679,12 @@
     #routeHint[data-direct]{color:#006b59}
     #chat .bubble strong{font-weight:750}
     #undoLog:not([hidden]){display:block;margin:0 auto;background:none;font-size:13px;color:#39644c}
+.wodPlan{padding:10px 13px 12px;margin:2px 0 12px;background:#f2edf8;color:#362749;border-radius:12px;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wodLabel{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:#64438b}
+.wodBlock{margin-top:7px}
+.wodBlock strong{display:block;font-weight:650}
+.wodBlock>div{white-space:pre-line}
+.wodLabel+.lift{font-variant-numeric:tabular-nums}
     #simple h3{font:bold 23px Georgia;margin:23px 0 10px}
     #simple details{font-size:15px;padding:12px 0;border-bottom:1px solid #e5ded6;overflow-wrap:anywhere}
     #simple summary{cursor:pointer}
@@ -2549,7 +2555,7 @@
       }
       function workoutDay(k){
         const source=db.days[k]||{};
-        return workoutView.completed(source,db.h.filter(x=>x.date===k),db.wu.find(x=>x.date===k)?.text,W(k));
+        return workoutView.completed(source,db.h.filter(x=>x.date===k),db.wu.find(x=>x.date===k)?.text,W(k),W);
       }
       function trainingArchive(){
         const keys=[...new Set([...Object.keys(db.days),...db.h.map(w=>w.date),...db.wu.map(w=>w.date)])]
@@ -2558,7 +2564,7 @@
           const a=db.days[k]||{}, {completed}=workoutDay(k);
           const title=completed.map(x=>x.title).join(" · ")||a.actual||"Training";
           const search=[k,title,boardSummary(k),a.actual,a.note,...(a.sessions||[]).map(x=>x.original_note),
-            ...completed.flatMap(x=>[x.original,...x.results,...(x.details||[])]),db.wu.find(x=>x.date===k)?.text];
+            ...completed.flatMap(x=>[x.original,...(x.wod||[]).flatMap(b=>[b.label,...b.lines]),...x.results,...(x.details||[])]),db.wu.find(x=>x.date===k)?.text];
           return {k,title,search:search.filter(Boolean).join(" ").toLowerCase()};
         });
         show("Completed training",'<label>Search sessions<input type=search id="archiveSearch" placeholder="Movement, score or date"></label><div id="archiveRows"></div>');
@@ -2578,10 +2584,16 @@
           if(!a.sessions?.length&&!a.neon?.length&&!h.length&&!u&&a.status!=="Done")return '';
           const view=workoutDay(k);
           const title=view.completed.map(s=>s.title).join(" · ")||a.actual||"Workout";
-          const lines=view.completed.flatMap(s=>s.results).concat(view.issues||[]);
-          return fold('<b>'+short(k)+'</b> &nbsp;'+esc(title),lines.map(esc).join("<br>")+
+          const lines=view.completed.map(s=>{
+            const name=view.completed.length>1?"<b>"+esc(s.title)+"</b><br>":"";
+            const plan=s.wod?'<div class="wodPlan"><span class="wodLabel">Prescribed</span>'+
+              (s.wod.map(block=>'<div class="wodBlock"><strong>'+esc(block.label)+'</strong>'+
+                block.lines.map(esc).join("<br>")+'</div>').join("")||"Programme unavailable")+
+              '</div><span class="wodLabel">Your result</span>':"";
+            return name+plan+(s.results.map(esc).join("<br>")||"No further results recorded.");
+          });
+          return fold('<b>'+short(k)+'</b> &nbsp;'+esc(title),lines.concat((view.issues||[]).map(esc)).join("<br><br>")+
             (u?fold("WurQ report",esc(u.text)):"")+
-            (a.performed?.text?fold("Prescribed programme",esc(a.performed.text)):"")+
             "<br>"+btn("Review sets","editSets('"+k+"')"));
         };
         const gap=groups.find(g=>g.left);
@@ -5086,8 +5098,8 @@ function reviewLegacy(day, workouts) {
         const detailed=/\b(?:original|verbatim|raw|exact|splits|set.by.set|full report)\b/i.test(text);
         return [...dates].sort().reverse().map(date=>{
           const d=db.days[date]||{},view=workoutDay(date),report=db.wu.find(x=>x.date===date)?.text;
-          const completed=view.completed.map(({title,results,details})=>
-            ({title,results:detailed&&details?details:results}));
+          const completed=view.completed.map(({title,results,details,wod})=>
+            ({title,...(detailed&&wod?.length?{prescribed:wod}:{}),results:detailed&&details?details:results}));
           return {date,status:d.status,rest:d.rest,completed,issues:view.issues,
             notes:!completed.length&&d.note?workoutView.briefNote(d.note):undefined,
             wurq:report?(detailed?report:workoutView.briefNote(report,340)):undefined,

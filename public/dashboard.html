@@ -361,6 +361,12 @@ header{flex-wrap:wrap}
 .weight small,.result>small{display:block;margin:6px 0 9px}
 .result summary small{flex:none;font-weight:500;min-width:52px}
 .result>summary span{font-weight:550}
+.wodPlan{padding:10px 13px 12px;margin:2px 0 12px;background:#f2edf8;color:#362749;border-radius:12px;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wodLabel{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:#64438b}
+.wodBlock{margin-top:7px}
+.wodBlock strong{display:block;font-weight:650}
+.wodBlock>div{white-space:pre-line}
+.wodLabel+.lift{font-variant-numeric:tabular-nums}
 .result .lift{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;justify-content:space-between;padding:6px 0;line-height:1.4;font-size:14px;overflow-wrap:anywhere}
 .result .lift:last-child{padding-bottom:12px}
 .result .lift span{font-weight:550}
@@ -614,6 +620,17 @@ function activity(parent,recent,history=false){
       const details=add(box,"details","","result"),head=add(details,"summary");
       add(head,"small",date(r.date).split(" ").slice(0,2).join(" "));
       add(head,"span",s.title);
+      if(s.wod){
+        const plan=add(details,"div","","wodPlan");
+        add(plan,"span","Prescribed","wodLabel");
+        if(!s.wod.length)add(plan,"div","Programme unavailable");
+        for(const block of s.wod){
+          const part=add(plan,"div","","wodBlock");
+          if(block.label)add(part,"strong",block.label);
+          for(const text of block.lines)add(part,"div",text);
+        }
+        add(details,"span","Your result","wodLabel");
+      }
       for(const line of s.results||[]){
         const lift=add(details,"div","","lift");
         const [label,...values]=line.split(" · ");
@@ -622,7 +639,7 @@ function activity(parent,recent,history=false){
       }
       if(!s.results?.length&&!s.wearable)add(details,"p","No further results recorded.");
       if(s.wearable&&r.wurq_report)detail(details,"WurQ report",r.wurq_report);
-      if(s.class&&r.completed_programme)detail(details,"Prescribed programme",r.completed_programme);
+      if(!s.wod&&s.class&&r.completed_programme)detail(details,"Prescribed programme",r.completed_programme);
       if(history&&r.date===data.day.date)details.open=true;
     }
     for(const issue of r.issues||[])add(box,"p",date(r.date)+" · "+issue,"note");
