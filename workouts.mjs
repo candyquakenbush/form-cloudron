@@ -232,7 +232,7 @@ function clip(t,n){
 }
 // A preview only. Never infer missing reps from total reps divided by sets.
 export function briefNote(raw="",max=200){
-  const lines=uniq(logText(raw).split(/(?:\n|(?<=[.!?])\s+|\s+·\s+)/)
+  const lines=uniq(logText(raw).split(/(?:\n|\s+·\s+|(?<=[.!?])\s+)/)
     .map(t=>t.trim().replace(/^(?:user reports? |the athlete reports? )/i,"")));
   const all=join(lines);
   if(all.length<=max)return all;

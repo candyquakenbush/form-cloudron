@@ -164,6 +164,7 @@ assert.match(cap,/≈28 cal/);
 assert.match(cap,/≥18 reps/);
 assert.match(cap,/12-10-8/);
 assert.match(cap,/Movement order inferred/);
+assert.doesNotMatch(cap,/·\s*·/);
 assert.doesNotMatch(cap,/At least 18/);
 reset({}, {h:[{date,title:"Upper",ex:[["Curl",[[8,11],[8,10],[8,9]]]]}]});
 assert.deepEqual((await wd())[0].results,["Curl · 11 / 10 / 9 reps @ 8 kg"]);
