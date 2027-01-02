@@ -134,6 +134,83 @@ export function estimatedTime(x){
   }
   return false;
 }
+// Keep the whole running order, including the part after a score line.
+// Coaching cues and scaling tables are not performed work.
+export function programmeText(text){
+  const raw=String(text||"").replace(/\\n/g,"\n").trim();
+  const body=raw.split(/^\s*(?:programming notes|movement goals|targets:|kilograms:|coaching notes)/im)[0].trim();
+  const weights=raw.split(/^\s*Kilograms:\s*/im)[1];
+  const rx=weights?.match(/^\s*Rx:\s*([\d./, \t]+)$/im)?.[1]?.trim();
+  return body+(rx?"\nRx: "+rx+" kg":"");
+}
+const normalName=t=>(t||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function wodPlan(plan,title){
+  const lines=programmeText(plan?.text).split("\n").map(t=>t.trim()).filter(Boolean);
+  while(lines.length&&(/^(?:crossfit|wod)$/i.test(lines[0])||normalName(lines[0])===normalName(title)))lines.shift();
+  const blocks=[];
+  let cycles,minutes;
+  const block=label=>blocks.push({label,lines:[]});
+  for(const [i,line] of lines.entries()){
+    const emom=line.match(/^EMOM\s+(\d+)(?:\s*(?:min(?:ute)?s?|:00))?\s*:?$/i);
+    const finish=line.match(/^From (\d{1,2}):(\d{2}) to finish\s*:?$/i);
+    if(emom){
+      let n=0;
+      while(Number(lines[i+n+1]?.match(/^(\d+):\s+\S/)?.[1])===n+1)n++;
+      minutes=+emom[1];
+      cycles=n&&minutes%n===0?minutes/n:0;
+      block("EMOM "+minutes+(cycles>1?" · "+cycles+" rounds":""));
+    }else if(finish){
+      if(minutes&&blocks.length===1&&cycles&&blocks[0].lines.length===minutes/cycles&&+finish[1]>minutes&&finish[2]==="00")
+        block("Rest · "+minutes+":00–"+finish[1]+":00");
+      block(finish[1]+":"+finish[2]+" · For time");
+    }else if(/^on a running clock[. …:]*$/i.test(line)&&/^EMOM\s/i.test(lines[i+1]))continue;
+    else if(/^score:\s*time$/i.test(line)&&blocks.at(-1)?.label.endsWith("For time"))continue;
+    else if(/^(?:strength|conditioning|metcon|wod|for time|AMRAP\b.*|EMOM\b.*|\d+ rounds? for time)\s*:?$/i.test(line))block(line);
+    else{
+      if(!blocks.length)block("");
+      const station=blocks.at(-1).label.startsWith("EMOM")?line.replace(/^(\d+):\s+/,"Min $1 · "):line;
+      blocks.at(-1).lines.push(station.replace(/\bdual dumbbell\b/ig,"Dual DB"));
+    }
+  }
+  return {blocks,cycles:blocks.length&&blocks[0].label.startsWith("EMOM ")&&blocks.at(-1).label.endsWith("For time")?cycles:0};
+}
+function classPlan(plan,title,kind){
+  if(!plan?.text)return;
+  if(kind&&plan.type&&!/^(?:-|wod|class)$/i.test(kind)&&normalName(kind)!==normalName(plan.type))return;
+  const head=plan.text.trim().split(/\n|\\n/).map(t=>t.trim()).find(t=>t&&!/^(?:crossfit|wod)$/i.test(t));
+  // A conflicting named event is stronger evidence than calendar coincidence.
+  if(title&&head&&/^[A-Z][A-Z '&-]{3,}$/.test(head)&&!generic.test(head)&&normalName(head)!==normalName(title))return;
+  return plan;
+}
+// Legacy movement notes sometimes contain the only recorded split. Validate
+// totals before displaying the split. Never divide a total by scheduled rounds.
+function performedMove(m,x,cycles){
+  const note=m.notes||"";
+  const split=note.match(/^(\d+(?:\s*\/\s*\d+)+) in (?:the )?EMOM and (\d+) in (?:the )?final section[.;]?/i);
+  const claimed=note.match(/\bfirst (\d+|one|two|three|four|five|six) rounds? inferred\b/i);
+  const inferred=claimed&&(+claimed[1]||["","one","two","three","four","five","six"].indexOf(claimed[1].toLowerCase()));
+  if(split&&m.name&&m.successful_reps!=null&&!m.sets&&!m.reps){
+    const counts=split[1].split("/").map(Number);
+    if((!cycles||counts.length===cycles)&&counts.reduce((s,n)=>s+n,+split[2])===m.successful_reps){
+      const reps=counts.map((n,i)=>(i<inferred?"≈":"")+n).join(" / ");
+      const label=movement({...m,notes:note.slice(split[0].length).replace(/\s*first \w+ rounds? inferred[^.]*\.?/i,""),successful_reps:undefined});
+      return label+" · EMOM "+reps+" · Finish "+split[2];
+    }
+  }
+  const row=movement(m);
+  // Preserve explicit phase notes on new structured entries.
+  if(/^(?:EMOM|AMRAP|For time|Finish|Round \d+|Block \w+|Part \w+)\b/i.test(note)&&!row.includes(note))
+    return row+" · "+briefNote(note,130);
+  if(!cycles)return row;
+  const change=x.movements.find(p=>p.prescribed_name===m.name&&p.name!==m.name);
+  if(inferred===cycles&&!split&&change)return row+" · EMOM total";
+  const original=x.movements.find(p=>p.name&&p.name===m.prescribed_name);
+  if(original&&/^dual dumbbell\b/i.test(original.name)&&
+     /^single dumbbell\b/i.test(m.name)&&
+     new RegExp("\\b(?:round "+(cycles+1)+"|final (?:section|round)) I (?:dropped (?:a|one) dumbbell|switched to one dumbbell)\\b","i").test(x.note||""))
+    return movement({...m,prescribed_name:undefined})+" · Finish, one DB instead of two";
+  return row;
+}
 function structured(x){
   const moves=(x.movements||[]).map(m=>[m.name||m.prescribed_name,
     m.actual_kg?.length&&m.actual_kg.join(", ")+" kg",m.sets&&m.sets+(m.reps?" × "+m.reps:" sets"),
@@ -145,7 +222,7 @@ function structured(x){
 }
 // Expand independent sessions. Linked corrections, wearable evidence and the
 // legacy class note annotate the result they describe, never a second workout.
-export function completed(day,hevy,report,programme){
+export function completed(day,hevy,report,programme,resolve){
   const {day:d,workouts,check}=reviewedDay(day,hevy);
   const sessions=[],used=new Set(),issues=[];
   const linked=ref=>d.sessions?.find(x=>x.import_ref===ref);
@@ -185,7 +262,9 @@ export function completed(day,hevy,report,programme){
     const clean=cleanNote(source,!!rows.length,/\d\s*kg/i.test(score));
     if(source)note=clean;
     const original=day.actual||day.performed?.title||type;
-    const text=day.performed?.text||programme?.text||rows.map(([m])=>m).join(" ");
+    const plan=classPlan(x?.neon_date&&resolve?resolve(x.neon_date):day.performed?.text?day.performed:programme,x?.benchmark,type);
+    const wod=wodPlan(plan,x?.benchmark);
+    const text=plan?.text||rows.map(([m])=>m).join(" ");
     const label=x?.benchmark||describe({title:original,text,type});
     const name=type==="-"?"CrossFit":type;
     const results=rows.map(([m,v])=>{
@@ -195,7 +274,7 @@ export function completed(day,hevy,report,programme){
       return (m==="WOD"?"Score":m)+" · "+formatScore(v);
     });
     sessions.push({title:name+(label!==name?" · "+label:""),original,
-      summary:uniq([...sessionLines(x),...results.map(boardLine),clean&&briefNote(clean)]),
+      wod:wod.blocks,summary:uniq([...sessionLines(x,wod.cycles),...results.map(boardLine),clean&&briefNote(clean)]),
       results:[...structured(x||{}),...results,clean].filter(Boolean),class:true});
   }
   if(confirmed&&!classLog&&diary?.attendance!=="absent"&&(!sessions.length||diary||day.actual&&
@@ -209,7 +288,12 @@ export function completed(day,hevy,report,programme){
   }
   if(confirmed)for(const part of extra)if(part.trim())sessions.push({title:part.trim().split("\n")[0].slice(0,70),results:[part]});
   for(const x of d.sessions||[])if(!x.import_ref&&x.attendance==="confirmed"){
-    sessions.push({title:x.benchmark||x.type||x.movements?.[0]?.name||"Training",summary:sessionLines(x),results:structured(x)});
+    const isClass=x.neon_date||/^(?:CrossFit|WOD)$/i.test(x.type);
+    const candidate=x.neon_date&&resolve?resolve(x.neon_date):programme;
+    const plan=isClass&&classPlan(candidate,x.benchmark,x.neon_date?null:x.type);
+    const wod=isClass&&wodPlan(plan,x.benchmark);
+    sessions.push({title:x.benchmark||x.type||x.movements?.[0]?.name||"Training",
+      ...(isClass?{wod:wod.blocks}:{}),summary:sessionLines(x,wod?.cycles),results:structured(x)});
   }
   const wearable=linked("wurq");
   if(report&&wearable?.attendance!=="absent"){
@@ -302,11 +386,11 @@ function movement(m){
   const units=qty=>new RegExp("\\bat least\\s+"+qty+"\\b","i").test(notes)?"≥"+qty:(conditional?"≈":"")+qty;
   const unit=qty=>/\bcal(?:ories?)?\b/i.test(m.name)||new RegExp("\\b"+qty+"\\s*cal(?:ories?)?\\b","i").test(notes)?" cal":" reps";
   const count=m.sets!=null?m.sets+(reps!=null?" × "+units(reps):
-    distance&&+distance[1]===m.sets?" × "+distance[2]+" m":" sets"):reps!=null?units(reps)+unit(reps):"";
+    distance&&+distance[1]===m.sets?" × "+distance[2]+" m":" sets"):reps!=null?units(reps)+unit(reps):m.successful_reps!=null?units(m.successful_reps)+unit(m.successful_reps):"";
   const load=loads.length?(uniform?loads[0]:loads.join(" / "))+" kg"+
     (/\b(?:per (?:dumbbell|kettlebell|hand|DB|KB)|each hand)\b/i.test(notes)?" each":""):"";
   const extra=[];
-  if(m.successful_reps!=null&&!(m.sets&&reps!=null&&m.sets*reps===m.successful_reps)){
+  if(m.successful_reps!=null&&(m.sets||reps!=null)&&!(m.sets&&reps!=null&&m.sets*reps===m.successful_reps)){
     const qty=m.successful_reps;
     extra.push(units(qty)+(count?" total":"")+unit(qty));
   }
@@ -326,19 +410,20 @@ function movement(m){
   }
   return join([m.name,[count,load].filter(Boolean).join(" @ "),...extra]);
 }
-function sessionLines(x={}){
+function sessionLines(x={},cycles){
   const {rounds,additional_reps,elapsed_seconds:seconds}=x;
   const score=join([x.standard&&x.standard!=="unknown"&&(x.standard==="rx"?"Rx":first(x.standard)),
     rounds!=null&&rounds+(rounds===1?" round":" rounds")+(additional_reps?" + "+additional_reps+" reps":""),
     seconds!=null&&(estimatedTime(x)?"≈":"")+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"),
     x.rpe!=null&&"RPE "+x.rpe,x.effort,x.confidence==="likely"&&"likely",x.confidence==="unknown"&&"details uncertain"]);
-  const moves=(x.movements||[]).map(movement);
+  const moves=(x.movements||[]).map(m=>performedMove(m,x,cycles));
   const notes=performanceNotes(x.notes||x.note,true);
   const extra=notes.split(/(?<=[.!?])\s+|\n/).flatMap(t=>{
     const ladder=t.match(/^\d+(?:-\d+){2,}(?=[;:.\s]|$)/);
     if(ladder&&!caution.test(t)&&!noteworthy.test(t))return [ladder[0]];
     if(/\border (?:was )?inferred\b/i.test(t))return ["Movement order inferred"];
     if(/\b(?:exact )?(?:\w+ ){0,3}rep counts? unknown\b/i.test(t)&&t.length<55)return ["Reps unknown"];
+    if(/^intermediate weights\b/i.test(t))return ["Intermediate loads"];
     if(!moves.length||noteworthy.test(t)||caution.test(t))return [t];
     const block=t.match(/\b\d+[- ]?min(?:ute)?s?\s+(?:core\s+)?(?:EMOM|AMRAP)\b/i);
     if(block)return [block[0]];

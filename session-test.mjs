@@ -207,3 +207,43 @@ for(const [notes,flag,approx] of [
 reset();
 await assert.rejects(save({attendance:"confirmed",time_estimated:true}),{status:400});
 console.log("Programme source, independent time confidence and preserved original performance passed");
+
+// Class programming belongs to the linked date, never an independent gym log.
+const otherDay="2025-03-29";
+const paced={type:"CrossFit",text:"THE RELAY\nOn a running clock...\nEMOM 8\n1: 9/7 Cal Bike\n2: 6 Cleans\n3: 8 Dual Dumbbell Lunges\n4: Rest\n\nFrom 11:00 to Finish\n21/15 Cal Bike\n14 Cleans\n16 Dual Dumbbell Lunges\nScore: Time\nTime Cap: 19:00\nPROGRAMMING NOTES\nUnrelated cues.\nKilograms:\nRX: 50/40, 20/10\nInt: 40/30, 10/5"};
+const feed={read:async()=>({data:{programme:{[otherDay]:paced,[date]:{type:"CrossFit",text:"DIFFERENT EVENT\nAMRAP 9\nRun"}}}})};
+reset({}, {h:[{date,id:"b",title:"Gym",ex:[["Press",[[12,4]]]]}]});
+await save({type:"CrossFit",benchmark:"The Relay",neon_date:otherDay,attendance:"confirmed",standard:"modified",elapsed_seconds:1050,time_estimated:true,
+  movements:[{name:"Bike (calories)",reps:36,notes:"Estimated across all rounds."},
+  {name:"Clean",successful_reps:21,actual_kg:[40],notes:"6/5 in EMOM and 10 in final section; first one round inferred from exceptions."},
+  {name:"Dual dumbbell lunge",successful_reps:16,actual_kg:[10],notes:"10 kg per hand; first two rounds inferred."},
+  {name:"Single dumbbell lunge",prescribed_name:"Dual dumbbell lunge",successful_reps:16,actual_kg:[10]}]},
+  {distinct_session:true,note:"In round 3 I switched to one dumbbell."});
+const beforeWod=structuredClone(data);
+for(const name of ["training_history","fitness_dashboard","coach_brief"]){
+  const view=await diaryTool(store,name,{date,days:1},date,feed);
+  const [gym,result]=(view.training||view.recent)[0].completed;
+  assert.equal(gym.wod,undefined);
+  assert.deepEqual(result.wod.map(b=>b.label),["EMOM 8 · 2 rounds","Rest · 8:00–11:00","11:00 · For time"]);
+  assert.equal(result.wod[0].lines[3],"Min 4 · Rest");
+  assert.match(JSON.stringify(result.wod),/Time Cap: 19:00.*Rx: 50\/40, 20\/10 kg/);
+  assert.doesNotMatch(JSON.stringify(result.wod),/Unrelated|DIFFERENT/);
+  const actual=result.results.join("\n");
+  assert.match(actual,/Modified · ≈17:30/);
+  assert.match(actual,/≈36 cal/);
+  assert.match(actual,/40 kg · EMOM ≈6 \/ 5 · Finish 10/);
+  assert.match(actual,/≈16 reps @ 10 kg each · EMOM total/);
+  assert.match(actual,/16 reps @ 10 kg · Finish, one DB instead of two/);
+  assert.doesNotMatch(actual,/19:00|50\/40/);
+}
+assert.deepEqual(data,beforeWod);
+data.days[date].sessions[0].neon_date=date;
+data.days[date].sessions[0].movements[1].successful_reps=19;
+const conflict=(await diaryTool(store,"training_history",{date},date,feed)).training[0].completed[1];
+assert.deepEqual(conflict.wod,[]);
+assert.doesNotMatch(conflict.results.join(" "),/Finish 10/);
+reset({neon:[["CrossFit",[["WOD","4 + 2"]]]]}, {wods:{[date]:{text:"Strength\nPress 3 × 5\nWOD\nAMRAP 9\n6 burpees\nScore: rounds\nRest 2 min\nAMRAP 3\nBike\nProgramming notes\nTargets: 6"}}});
+const boardWod=(await wd())[0];
+assert.match(JSON.stringify(boardWod.wod),/Press.*AMRAP 9.*burpees.*Rest 2 min.*AMRAP 3.*Bike/);
+assert.deepEqual(boardWod.results,["Score · 4 rounds + 2 reps"]);
+console.log("Prescribed WOD phases, dated links, substitutions and estimated splits passed");

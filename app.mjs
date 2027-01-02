@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {briefNote,estimatedTime,performanceNotes} from "./workouts.mjs";
+import {briefNote,estimatedTime,performanceNotes,programmeText} from "./workouts.mjs";
 import {completed,weightTrend,recommend,describe} from "./diary-view.mjs";
 import {planSchema,readPlan,editPlan} from "./plans.mjs";
 import { randomBytes, timingSafeEqual, createHash, createHmac } from "node:crypto";
@@ -111,8 +111,15 @@ export function createApp(env, store, feed, remote = fetch) {
         const pending = uploads.then(async () => {
           const prev = await feed.read();
           const programme = { ...prev?.data.programme, ...additions };
-          for (const k of Object.keys(programme))
-            if (Date.parse(k) < Date.now() - 28 * 86400000) delete programme[k];
+          // Keep the running order for history once the full coaching notes expire.
+          for (const k of Object.keys(programme)){
+            const age=(Date.now()-Date.parse(k))/86400000;
+            if(age>365)delete programme[k];
+            else if(age>28&&!programme[k].summary){
+              const {type,text}=programme[k];
+              programme[k]={type,text:programmeText(text),summary:true};
+            }
+          }
           await feed.write(
             { programme, updated: Date.now(), count: days.length },
             prev?.tag ?? null,
@@ -650,6 +657,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
   const inRange=(date,start,end)=>date>=start&&date<=end;
   const compact = name === "fitness_dashboard" && a.compact === true;
   let published;
+  const programmeFor=date=>db.wods?.[date]||published?.[date];
   const history=(start,end)=>{
     const {hevy: byDay, wurq: reports} = training();
     const keys = [];
@@ -671,7 +679,7 @@ export async function diaryTool(store,name,a,now=london(),feed){
         ...(estimatedTime(x)?{time_estimated:true}:{})
       })):undefined;
       if(!sessions&&!hevy.length&&!wurq&&!d.neon?.length&&!d.classLogged&&!d.performed&&!d.note&&d.status!=="Done")return [];
-      const view=completed(d,byDay.get(date)||[],wurq,db.wods?.[date]||published?.[date]);
+      const view=completed(d,byDay.get(date)||[],wurq,programmeFor(date),programmeFor);
       // Full inputs remain available via training_history and editor search.
       for(const row of view.completed)delete row.details;
       if (compact) return [{date,hevy,completed:view.completed,issues:view.issues,classLogged:!!d.classLogged,results:(d.neon||[]).map(([c])=>c),
@@ -688,6 +696,8 @@ export async function diaryTool(store,name,a,now=london(),feed){
 
   if(!Number.isInteger(days)||days<1||days>(name==="weight_history"?366:31))fail();
   const start=shift(k,1-days);
+  if(name==="training_history"||name==="change_workout")
+    published=(await (feed?.readView?feed.readView():feed?.read()))?.data?.programme;
   if(name==="training_history")return {start,end:k,training:history(start,k),revision:record.tag};
   if(name==="weight_history"){
     const weights=Object.entries(db.weights||{}).filter(([date,kg])=>inRange(date,start,k)&&Number.isFinite(kg)&&kg>0)
